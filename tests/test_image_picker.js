@@ -116,6 +116,16 @@ const fakeVue = { computed: fn => ({ get value() { return fn(); } }) };
 // v0.82.0：picker 候选改用统一显示名函数，测试桩也要跟着注入
 const grNameStub = r => String((r && (r.display_name || r.path || r.file || r.abs) || '')
   .split('/').pop());
+// v0.82.1：生成源标签函数从页面原样抠出，真跑改名优先；不再在测试里复制一份口径
+const gslStart = html.indexOf('function genSourceLabel(g) {');
+if (gslStart < 0) fail('找不到 genSourceLabel（生成源仍可能只显示「参考图/立绘」）');
+const gslSrc = html.slice(gslStart, html.indexOf('\n      }', gslStart) + 8);
+const genSourceLabelStub = new Function('grName',
+  gslSrc + '\nreturn genSourceLabel;')(grNameStub);
+if (genSourceLabelStub({ kind: 'ref', display_name: '星空泳装', path: 'refs/x.png' })
+    !== '星空泳装 · 参考图') {
+  fail('genSourceLabel 没把改名后的名字放在主标题');
+}
 const fakeGlobal = [{ path: 'global_refs/g1.webp', thumb: 'data:g', note: '画布',
                       exists: true, width: 2160, height: 3156, size: 12345 }];
 const fakeRefs = [{ path: 'refs/r1.png', thumb: 'data:r', note: '主参考',
@@ -219,26 +229,27 @@ if (gs < 0) fail('找不到 galSwapCharPickerItems 定义');
 const ge = html.indexOf('\n      function openGalSwapGlobalPicker()', gs);
 let galBuilt;
 try {
-  galBuilt = new Function('Vue', 'genSources', 'grName',
+  galBuilt = new Function('Vue', 'genSources', 'grName', 'genSourceLabel',
     html.slice(gs, ge) + '\nreturn galSwapCharPickerItems;')(
     fakeVue, { value: [
-      { kind: 'ref', path: 'refs/r1.png', thumb: 'data:r' },
+      { kind: 'ref', path: 'refs/r1.png', thumb: 'data:r', display_name: '主参考·泳装' },
       { kind: 'portrait', path: 'portraits/c1/p1.png', thumb: 'data:p' }
-    ] }, grNameStub);
+    ] }, grNameStub, genSourceLabelStub);
 } catch (e) { fail('galSwapCharPickerItems 求值抛错: ' + e.message); }
 // v0.62.0：口径已放开——参考图 + 立绘都要进候选，且立绘项标注「立绘」
 if (galBuilt.value.length !== 2
-    || !galBuilt.value.some(it => it.path === 'refs/r1.png')
+    || !galBuilt.value.some(it => it.path === 'refs/r1.png'
+        && it.label.indexOf('主参考·泳装') === 0)
     || !galBuilt.value.some(it => it.path === 'portraits/c1/p1.png' && it.label.indexOf('立绘') >= 0)) {
-  fail('角色详情身份图候选应含参考图+立绘（v0.62.0）');
+  fail('角色详情身份图候选应含参考图+立绘，且显示改名后的名字（v0.82.1）');
 }
 // 去重：同一 path 只保留一份
-const dupBuilt = new Function('Vue', 'genSources', 'grName',
+const dupBuilt = new Function('Vue', 'genSources', 'grName', 'genSourceLabel',
   html.slice(gs, ge) + '\nreturn galSwapCharPickerItems;')(
   fakeVue, { value: [
     { kind: 'ref', path: 'refs/r1.png', thumb: 'data:r' },
     { kind: 'portrait', path: 'refs/r1.png', thumb: 'data:r2' }
-  ] }, grNameStub);
+  ] }, grNameStub, genSourceLabelStub);
 if (dupBuilt.value.length !== 1) fail('身份图候选没对同 path 去重');
 
 // v0.62.0：试画台身份候选 = 参考图 + 立绘（abs 当 path）

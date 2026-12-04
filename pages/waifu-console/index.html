@@ -2213,17 +2213,17 @@
                   <div class="gen-strip" v-if="genSources.length > 0">
                     <div v-for="g in genSources" :key="g.kind + ':' + g.path"
                          class="gal-item" :class="{ 'ref-selected': galRefsSel.indexOf(g.path) >= 0 }"
-                         :title="g.kind === 'ref' ? '参考图' : '立绘 #' + g.display_no">
+                         :title="genSourceLabel(g)">
                       <img v-if="g.thumb" :src="g.thumb" class="clickable-img" alt="生成源"
                            title="点击查看大图"
-                           @click.stop="openViewer(g.path, g.kind === 'ref' ? '参考图' : '#' + g.display_no)">
+                           @click.stop="openViewer(g.path, genSourceLabel(g))">
                       <div v-else class="gal-meta">文件丢失</div>
                       <div class="gal-meta gen-sel"
                            title="点击选中 / 取消（多选顺序 = 图1/图2/图3）"
                            @click.stop="selectGenSource(g)">
                         {{ galRefsSel.indexOf(g.path) >= 0
                            ? "已选 #" + (galRefsSel.indexOf(g.path) + 1)
-                           : (g.kind === "ref" ? "参考图" : "立绘 #" + g.display_no) }}
+                           : genSourceLabel(g) }}
                       </div>
                     </div>
                   </div>
@@ -4556,13 +4556,13 @@
       <div class="stack">
         <div class="gen-strip" v-if="genSources.length > 0">
           <div v-for="g in genSources" :key="'avpic:' + g.kind + ':' + g.path"
-               class="gal-item" :title="g.kind === 'ref' ? '参考图' : '立绘 #' + g.display_no">
+               class="gal-item" :title="genSourceLabel(g)">
             <img v-if="g.thumb" :src="g.thumb" class="clickable-img" alt="候选头像"
                  title="点图设为头像（自动裁成方形）"
                  @click.stop="doAvatarSet(g)">
             <div v-else class="gal-meta">文件丢失</div>
             <div class="gal-meta gen-sel" @click.stop="doAvatarSet(g)">
-              {{ g.kind === "ref" ? "参考图" : "立绘 #" + g.display_no }} · 点此设为头像</div>
+              {{ genSourceLabel(g) }} · 点此设为头像</div>
           </div>
         </div>
         <div v-else class="bind-tip">该角色还没有立绘 / 参考图：先去「立绘」补图或「参考图」上传。</div>
@@ -4595,7 +4595,7 @@
                  @click="avatarGenSrc = g.path">
               <img v-if="g.thumb" :src="g.thumb" alt="候选图源">
               <div v-else class="gal-meta">丢失</div>
-              <div class="lab">{{ g.kind === "ref" ? "参考图" : "立绘 #" + g.display_no }}</div>
+              <div class="lab">{{ genSourceLabel(g) }}</div>
             </div>
           </div>
           <div v-else class="lib-empty">该角色还没有参考图 / 立绘：请改用文生图，或先到「参考图」页签上传。</div>
@@ -6325,6 +6325,15 @@
         var p = String((r && (r.path || r.file || r.abs)) || "");
         return p.split("/").pop() || p;
       }
+      // v0.82.1：生成源 / 头像弹窗以前把「参考图」「立绘 #N」当主标题，
+      // 用户改过的名字根本没机会露面；现在名字在前，类型只当补充标注。
+      function genSourceLabel(g) {
+        var nm = grName(g);
+        var kind = g && g.kind === "portrait"
+          ? "立绘" + (g.display_no ? " #" + g.display_no : "")
+          : "参考图";
+        return nm ? nm + " · " + kind : kind;
+      }
       var globalRefOpts = Vue.computed(function () {
         return (globalRefs.value || []).filter(function (r) { return r.exists !== false; })
           .map(function (r) {
@@ -7530,8 +7539,7 @@
           if (!p.abs || p.active === false || p.exists === false) { return; }
           out.push({
             path: p.abs, thumb: p.thumb || "", exists: true,
-            label: "立绘 · #" + (p.display_no || i + 1) + " · "
-                   + (grName(p) || ("立绘 " + (i + 1))),
+            label: (grName(p) || ("立绘 " + (i + 1))) + " · 立绘 #" + (p.display_no || i + 1),
             sub: "角色立绘" + (p.width && p.height ? " · " + p.width + "×" + p.height : "")
           });
         });
@@ -8548,8 +8556,7 @@
           if (!g.path || g.kind !== "ref" || seen[g.path]) { return false; }
           seen[g.path] = 1; return true;
         })        .map(function (g) {
-          var nm = grName(g) || "参考图";
-          return { label: "参考图 · " + nm, value: g.path };
+          return { label: genSourceLabel(g), value: g.path };
         });
       });
       function galHasSwapSource() {
@@ -8566,11 +8573,10 @@
         return (genSources.value || []).filter(function (g) {
           if (!g.path || seen[g.path]) { return false; }
           seen[g.path] = 1; return true;
-        }).map(function (g, i) {
+        }).map(function (g) {
           var isPortrait = g.kind === "portrait";
-          var nm = grName(g) || ((isPortrait ? "立绘 " : "参考图 ") + (i + 1));
           return { path: g.path, thumb: g.thumb || "", exists: true,
-                   label: (isPortrait ? "立绘 · #" + (g.display_no || i + 1) : "参考图") + " · " + nm,
+                   label: genSourceLabel(g),
                    sub: isPortrait ? "本角色立绘" : "本角色已绑定" };
         });
       });

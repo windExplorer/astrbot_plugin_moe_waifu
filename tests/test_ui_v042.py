@@ -345,6 +345,14 @@ check("后端各图片列表批量带 display_name",
       and '_attach_image_names(plugin, items, "file")' in API
       and '_attach_image_names(plugin, items + items_disabled, "path")' in API)
 
+# ---------- v0.82.1：生成源 / 头像弹窗的主标题也要用改名后的名字 ----------
+check("生成源与头像弹窗不再把类型当主标题",
+      "function genSourceLabel(g)" in PAGE
+      and 'nm + " · " + kind' in PAGE
+      and ':title="genSourceLabel(g)"' in PAGE
+      and "{{ genSourceLabel(g) }}" in PAGE
+      and 'g.kind === "ref" ? "参考图" : "立绘 #" + g.display_no' not in PAGE)
+
 # ---------- ⑥ 图生图默认源 ----------
 check("自动选源优先级：出卡源 → 主参考 → 第一张",
       "function _defaultGenSource()" in PAGE
