@@ -170,15 +170,41 @@ def fixed_theme_plan(char_id: str, salt: str, n: int, have: int = 0,
     return out[:n]
 
 
+def ordered_theme_plan(char_id: str, salt: str, n: int, have: int = 0,
+                       date: str = "", used: list | None = None,
+                       art_every: int = 5) -> list:
+    """v0.85.0：按固定套装编号顺序出图（fx_01 → fx_02 → … → fx_50）。
+
+    与 ``fixed_theme_plan`` 的区别只有一个：不做种子洗牌，严格按 JSON 里的
+    编号顺序推进。仍跳过该角色**启用中**立绘已用的套装，用完 50 套后剩余
+    张数回退旧版 ``theme_plan``（与固定随机模式同一口径）。salt / nonce 对
+    本模式无影响——顺序模式就是「按编号来」，不该被「换一个」打乱。
+    """
+    n = max(0, int(n or 0))
+    if n <= 0:
+        return []
+    used_set = {str(x).strip() for x in (used or []) if str(x).strip()}
+    pool = [t for t in fixed_themes.ids() if t not in used_set]
+    out = pool[:n]
+    if len(out) < n:
+        out += theme_plan(char_id, salt, n - len(out), have=have, date=date,
+                          used=used, art_every=art_every)
+    return out[:n]
+
+
 def plan_themes(char_id: str, salt: str, n: int, have: int = 0,
                 date: str = "", used: list | None = None,
                 art_every: int = 5, mode: str = "legacy") -> list:
-    """批量主题计划统一入口：fixed（默认新版）/ legacy（旧随机池）。
+    """批量主题计划统一入口：fixed（默认新版）/ order（按编号）/ legacy（旧随机池）。
 
     纯函数层保留 ``mode="legacy"`` 默认值，老测试与老调用方行为不变；WebUI
     侧统一传 ``_theme_mode(body)`` 的结果（默认 fixed）。
     """
-    if str(mode or "").strip().lower() in ("fixed", "new", "新版", "固定"):
+    m = str(mode or "").strip().lower()
+    if m in ("order", "ordered", "顺序", "按编号"):
+        return ordered_theme_plan(char_id, salt, n, have=have, date=date,
+                                  used=used, art_every=art_every)
+    if m in ("fixed", "new", "新版", "固定"):
         return fixed_theme_plan(char_id, salt, n, have=have, date=date,
                                 used=used, art_every=art_every)
     return theme_plan(char_id, salt, n, have=have, date=date,

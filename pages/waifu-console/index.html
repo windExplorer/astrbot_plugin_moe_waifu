@@ -49,6 +49,13 @@
   .gal-bulk-count { font-size: 13px; }
   .gal-bulk-count b { color: #2080f0; font-size: 15px; margin: 0 2px; }
   .gal-bulk-tip { font-size: 12px; opacity: .62; margin-left: auto; }
+  /* v0.85.0：立绘封面左上角的套装编号 + 名称（右上角 gal-ops 不受影响） */
+  .gal-theme-badge { position: absolute; top: 6px; left: 6px; z-index: 2;
+    max-width: calc(100% - 70px); padding: 2px 7px; border-radius: 9px;
+    font-size: 11px; line-height: 1.35; color: #fff;
+    background: rgba(18,24,38,.72); border: 1px solid rgba(126,196,255,.65);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    pointer-events: none; }
   .gal-pick { position: absolute; inset: 0; z-index: 3; display: flex;
     align-items: center; justify-content: center; cursor: pointer;
     font-size: 12px; color: #fff; background: rgba(0,0,0,.30); }
@@ -2356,7 +2363,9 @@
                     <img v-if="it.thumb" :src="it.thumb" class="clickable-img"
                          title="点击查看大图" alt="立绘缩略"
                          @click.stop="openViewer(it.file, it.display_name || ('#' + it.display_no))">
-                    <div v-else class="gal-meta">文件丢失</div>
+                    <div v-if="it.theme && it.theme.indexOf('fx_') === 0" class="gal-theme-badge"
+                         :title="it.theme + ' · ' + themeLabel(it.theme)">{{ it.theme }} · {{ themeLabel(it.theme) }}</div>
+                    <div v-else-if="!it.thumb" class="gal-meta">文件丢失</div>
                     <!-- 已停用：只能看详情 / 恢复 / 彻底删除 -->
                     <div class="gal-ops" v-if="!it.active">
                       <w-icon-btn icon="info" size="tiny" type="info"
@@ -2593,7 +2602,9 @@
                        :class="{ 'is-disabled': !it.active }">
                     <img v-if="it.thumb" :src="it.thumb" class="clickable-img" alt="立绘"
                          title="点击查看大图" @click.stop="openViewer(it.file, it.display_name || ('#' + it.display_no))">
-                    <div v-else class="gal-meta">文件丢失</div>
+                    <div v-if="it.theme && it.theme.indexOf('fx_') === 0" class="gal-theme-badge"
+                         :title="it.theme + ' · ' + themeLabel(it.theme)">{{ it.theme }} · {{ themeLabel(it.theme) }}</div>
+                    <div v-else-if="!it.thumb" class="gal-meta">文件丢失</div>
                     <div class="gal-meta">{{ it.display_name ? it.display_name + ' · ' : '' }}#{{ it.display_no }}{{ !it.active ? " · 已停用" : "" }}{{ isCover(it) ? " · 封面" : "" }}</div>
                   </div>
                 </div>
@@ -4198,6 +4209,11 @@
           <n-select v-model:value="galTheme" :options="themeOpts" size="small"
                     style="width: 200px;" filterable
                     @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
+          <!-- v0.85.0：手动指定固定套装（50 套），优先于上面的普通主题下拉 -->
+          <n-select v-model:value="galFixedTheme" :options="fixedThemeOpts" size="small"
+                    clearable filterable placeholder="固定套装（可选）"
+                    style="width: 220px;"
+                    @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
           <!-- v0.29.10：random 实摇主题不黑箱——种子按 角色+日期+seq 恒定，
                摇中什么此前完全看不见（实测摇中黏土手办主题、画风重摇永远原地踏步） -->
           <span class="bind-tip" style="margin-top: 0;"
@@ -4422,6 +4438,7 @@
           <!-- v0.83.0：默认新版固定 50 套；旧版随机保留为可选项 -->
           <n-radio-group v-model:value="batchThemeMode" size="small">
             <n-radio-button value="fixed">固定主题（50 套）</n-radio-button>
+            <n-radio-button value="order">按编号顺序</n-radio-button>
             <n-radio-button value="legacy">旧版随机</n-radio-button>
           </n-radio-group>
           <n-button size="small" type="primary" secondary :loading="batchPreviewLoading"
@@ -4755,11 +4772,13 @@
           <span class="fill-count-lab">主题模式</span>
           <n-radio-group v-model:value="galFillMode" size="small">
             <n-radio-button value="fixed">固定主题（50 套）</n-radio-button>
+            <n-radio-button value="order">按编号顺序</n-radio-button>
             <n-radio-button value="legacy">旧版随机</n-radio-button>
           </n-radio-group>
         </div>
         <div class="bind-tip" style="margin-top: 0;">
-          新版从该角色未用过的固定套装里随机抽，50 套用尽才回退旧版；停用 / 删除的立绘不占套装。
+          固定主题随机抽；「按编号顺序」严格按 fx_01 → fx_50 推进（跳过该角色已用的套装）。
+          50 套用尽才回退旧版；停用 / 删除的立绘不占套装。
           本次将生成 {{ galFillRows.length }} 张立绘，可单张「换一个」或整体重随机——实跑按确认的序列出图。
         </div>
         <div class="stack" v-if="galFillRows.length > 0"
@@ -7718,6 +7737,12 @@
         Array.prototype.push.apply(out, byPrefix("art_"));
         return out;
       });
+      // v0.85.0：固定套装下拉选项（50 套单列，前面带编号便于按号找）
+      var fixedThemeOpts = Vue.computed(function () {
+        return (fixedThemes.value || []).map(function (t) {
+          return { label: String(t.id) + " · " + String(t.label || ""), value: String(t.id) };
+        });
+      });
       async function loadThemes() {
         try {
           var res = await apiGet("themes");
@@ -8739,6 +8764,8 @@
       // 主题 + 提示词（v0.6.2）：与试画台同款主题库/预览管线；
       // 确认后的提示词经 jobs/start 的 prompt 字段直通出图
       var galTheme = Vue.ref("random");
+      // v0.85.0：手动指定固定套装（fx_01~fx_50）；留空 = 沿用上面的普通主题下拉
+      var galFixedTheme = Vue.ref("");
       // v0.29.10：random 实摇出的主题（{id,label} 或 null）——面板里显示
       // 「本轮摇出：X」，摇中什么不再黑箱（预览种子按 角色+日期+seq 恒定，
       // 主题子集困住维度重摇时用户此前无从排查）
@@ -9290,6 +9317,7 @@
       }
       function galPromptKeyNow() {
         return galMode.value + "|" + (galRefsSel.value || []).join(">")
+             + "|" + String(galFixedTheme.value || "")
              + "|" + String(galTheme.value || "");
       }
       async function genPromptPreview() {
@@ -9308,7 +9336,9 @@
         }
         try {
           var res = await apiPost("prompt/preview", {
-            id: galCharId.value, theme: galTheme.value, outfit: galOutfit.value,
+            id: galCharId.value,
+            theme: galFixedTheme.value || galTheme.value,
+            outfit: galOutfit.value,
             custom: galCustom.value,
             attempt: galAttempt.value, override: galPreviewOverride(),
             dim_state: galDimStatePayload()
@@ -9391,7 +9421,8 @@
         // v0.15.0：主题随任务下发，归档时写进立绘行（详情弹窗展示）
         // v0.40.0：画师直出的提示词不随档预设主题（题材只是灵感，记录了会误导）
         var payload = { kind: "refill", id: galCharId.value,
-                        theme: (galArtistMade.value ? "" : (galTheme.value || "")) };
+                        theme: (galArtistMade.value ? ""
+                                : (galFixedTheme.value || galTheme.value || "")) };
         if (galAsRef.value) { payload.no_archive = true; }   // v0.7.5：只生成不归档
         if (galMode.value === "img2img") {
           ensureDefaultGenSource();
@@ -11263,7 +11294,8 @@
       // v0.83.0：单张「换一个」的候选池随主题模式切换——固定模式只从 50 套里挑，
       // 旧版模式仍用原来的内容 + 画风池（fillThemePool 保持原口径不动）
       var fillThemePoolActive = Vue.computed(function () {
-        if (String(galFillMode.value) !== "fixed") { return fillThemePool.value || []; }
+        var m = String(galFillMode.value);
+        if (m !== "fixed" && m !== "order") { return fillThemePool.value || []; }
         return (fixedThemes.value || []).map(function (t) {
           return { id: String(t.id), label: String(t.label) };
         });
@@ -11298,7 +11330,7 @@
         }
         if (!cands.length) return;
         // 旧版单张换更偏向内容主题；固定 50 套本身画风统一，无需再筛
-        if (String(galFillMode.value) !== "fixed") {
+        if (String(galFillMode.value) !== "fixed" && String(galFillMode.value) !== "order") {
           var contentOnly = cands.filter(function (o) { return o.id.indexOf("art_") !== 0; });
           if (contentOnly.length) { cands = contentOnly; }
         }
@@ -13290,7 +13322,9 @@
         genSources: genSources, selectGenSource: selectGenSource,
         galSrcHint: galSrcHint,
         doDetailGenerate: doDetailGenerate,
-        galTheme: galTheme, galThemeResolved: galThemeResolved,
+        galTheme: galTheme, galFixedTheme: galFixedTheme,
+        fixedThemeOpts: fixedThemeOpts,
+        galThemeResolved: galThemeResolved,
         galTab: galTab, galTabs: galTabs, switchGalTab: switchGalTab,
         // v0.73.0：角色详情「试穿」页签（成果按分类进图库，确认后才转立绘）
         galTryons: galTryons, galTryonLoading: galTryonLoading,

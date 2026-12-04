@@ -3240,11 +3240,11 @@ async def h_prompt_preview(plugin) -> dict:
     # v0.29.10：random 实摇出的主题带回前端展示（「本轮摇出：X」）——预览种子
     # 按 角色+日期+seq 恒定，摇中什么此前完全黑箱，维度重摇被困在单元素主题
     # 子集里时（实测画风永远黏土手办）用户无从排查
+    # v0.85.0：手动指定 fx_ 套装时也要在提示词预览里显示套装名（旧版只查
+    # all_themes()，固定主题不在里面 → 名字空白），统一走 _theme_labels()。
     _theme_label = ""
     if _theme_rec:
-        _theme_label = next(
-            (str(t.get("label") or "") for t in prompt_gen.all_themes()
-             if str(t.get("id") or "") == str(_theme_rec)), "")
+        _theme_label = str(_theme_labels().get(str(_theme_rec), ""))
     theme_resolved = ({"id": str(_theme_rec), "label": _theme_label}
                       if _theme_rec else None)
     picks = prompt_gen.pick_variations(seed_int, theme, outfit,
@@ -3797,8 +3797,13 @@ def _batch_art_every(plugin) -> int:
 
 
 def _theme_mode(body) -> str:
-    """批量主题模式（v0.83.0）：默认 fixed 新版 30 套，可选 legacy 旧版随机。"""
+    """批量主题模式（v0.85.0）：fixed 固定随机 / order 按编号顺序 / legacy 旧版随机。
+
+    保留原来的赋值行写法（test_ui_v042 有源码守卫）；只在返回值上新增 order。
+    """
     m = str((body or {}).get("theme_mode") or "fixed").strip().lower()
+    if m in ("order", "ordered", "顺序", "按编号"):
+        return "order"
     return "legacy" if m in ("legacy", "old", "旧版") else "fixed"
 
 
@@ -5577,11 +5582,13 @@ async def h_debug_rerender(plugin) -> dict:
         str(row["char_id"]), date, uid, str(row.get("group_id") or ""),
         str(plugin._cfg("same_stat_scope", "all") or "all"))
     total = plugin._store.user_char_count(uid, str(row["char_id"])) or 1
+    portrait_row = plugin._store.portrait_by_file(rel) if rel else None
     card_path = await asyncio.to_thread(
         card.render_card, src, entry, date_str=date, same_count=same,
         total_count=total, today_rank=rank,
         rerolled=bool(row["rerolled"]), out_path=str(out),
         data_dir=Path(plugin._data_dir),
+        theme_id=str((portrait_row or {}).get("theme") or ""),
         seal_pos=plugin._cfg("card_seal_pos", "name"),
         scrim=plugin._cfg("card_scrim", 100))
     plugin._store.update_draw_card(uid, date, card_path, same_count=same,
@@ -5778,9 +5785,16 @@ def _card_debug_core(plugin, body: dict) -> dict:
         from . import card  # 延迟导入：Pillow 只在真的渲染时才需要
     except ImportError:  # pragma: no cover - 平铺调试
         import card  # type: ignore
+    dbg_theme = ""
+    if src_idx is not None:
+        try:
+            dbg_theme = str((rows[src_idx] or {}).get("theme") or "")
+        except (IndexError, TypeError, KeyError):
+            dbg_theme = ""
     card_path = card.render_card(
         src, entry, date_str=date, same_count=same, total_count=total,
         today_rank=rank, out_path=str(out), data_dir=data_root,
+        theme_id=dbg_theme,
         seal_pos=plugin._cfg("card_seal_pos", "name"),
         scrim=plugin._cfg("card_scrim", 100))
     _card_debug_prune(out_dir)

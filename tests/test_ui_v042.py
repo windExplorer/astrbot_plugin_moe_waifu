@@ -676,6 +676,29 @@ check("生成源整卡点击选中，封面单独看大图",
       and '@click.stop="openViewer(g.path, genSourceLabel(g))"' in PAGE
       and ".gen-strip .gal-item { flex: 0 0 84px; cursor: pointer; }" in PAGE)
 
+# ---------- ㉔ v0.85.0：手动选套装 / 按编号顺序批量 / 封面套装角标 ----------
+check("生成弹窗可手动指定固定套装，且优先于普通主题下拉",
+      'var galFixedTheme = Vue.ref("");' in PAGE
+      and 'var fixedThemeOpts = Vue.computed(' in PAGE
+      and 'v-model:value="galFixedTheme"' in PAGE
+      and 'theme: galFixedTheme.value || galTheme.value,' in PAGE
+      and '(galFixedTheme.value || galTheme.value || "")' in PAGE
+      and "galFixedTheme: galFixedTheme" in PAGE
+      and "fixedThemeOpts: fixedThemeOpts" in PAGE
+      and "theme: galFixedTheme.value || galTheme.value," in PAGE)
+check("两个批量弹窗都有「按编号顺序」模式，后端透传 order",
+      PAGE.count('<n-radio-button value="order">按编号顺序</n-radio-button>') == 2
+      and 'if m in ("order", "ordered", "顺序", "按编号"):' in API
+      and 'return ordered_theme_plan(' in BF
+      and 'm !== "fixed" && m !== "order"' in PAGE)
+check("立绘封面左上角展示套装编号与名称（卡面 + 图库角标）",
+      "theme_id: str = \"\"" in CARD
+      and "def _theme_badge(" in CARD
+      and 'theme_badge = _theme_badge(theme_id, data_dir)' in CARD
+      and "theme_id=str(rel.get(\"theme\") or \"\")" in (ROOT / "main.py").read_text(encoding="utf-8")
+      and ".gal-theme-badge" in PAGE
+      and "it.theme.indexOf('fx_') === 0" in PAGE)
+
 if FAILURES:
     print(f"test_ui_v042: {len(FAILURES)} FAILED")
     sys.exit(1)

@@ -96,6 +96,22 @@ def main():
           and all(i not in ids for i in p55[50:])
           and len(set(p55[50:])) == 5)
 
+    # v0.85.0：按编号顺序批量——严格 fx_01 → fx_50，跳过该角色已用套装
+    seq = bf.plan_themes("c1", "salt", 8, mode="order")
+    check("顺序模式严格按 fx_01 → fx_08 推进",
+          seq == ids[:8] and bf.plan_themes("c1", "salt", 8, mode="order") == seq)
+    check("顺序模式不吃 nonce（换一个不改变顺序）",
+          bf.plan_themes("c1", "salt2", 8, mode="order") == seq
+          and bf.plan_themes("c2", "salt", 8, mode="order") == seq)
+    used_mid = [ids[2], ids[5]]
+    seq_used = bf.plan_themes("c1", "salt", 8, used=used_mid, mode="order")
+    check("顺序模式跳过已用套装但保持相对顺序",
+          [i for i in seq_used if i in ids] == [i for i in ids[:10] if i not in used_mid])
+    seq_all = bf.plan_themes("c1", "salt", 55, mode="order")
+    check("顺序模式 50 套用尽后回退旧池 5 张",
+          len(seq_all) == 55 and seq_all[:50] == ids
+          and all(i not in ids for i in seq_all[50:]))
+
     check("legacy 模式仍是旧池、不含 fx_",
           all(i in pg.content_theme_ids() for i in
               bf.plan_themes("c1", "salt", 8, mode="legacy")))

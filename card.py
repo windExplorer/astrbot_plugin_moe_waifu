@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -43,7 +44,7 @@ CARD_W, CARD_H = 700, 1200
 
 # v0.54.6：卡面版式版本。改了版式就 +1，落库时随卡图记下；重发卡时版本低的
 # 一律重渲染一次（否则磁盘上那张旧图会一直带旧版元素，比如 v0.54.5 删掉的「重抽」标）。
-CARD_VER = 3
+CARD_VER = 4
 _CARD_RADIUS = 30       # 圆角卡片
 _PAD_X = 54             # 左右安全边（文字一律从这里起排）
 _FOOT_PAD = 36          # 页脚下沿到卡片底边的距离（统计/日期当页脚，贴着底边）
@@ -436,6 +437,47 @@ def _today_badge(data_dir=None) -> Image.Image:
     return im
 
 
+def _fixed_theme_label(theme_id: str) -> str:
+    """fx_ 套装 id → 展示名（直接读同目录 JSON，不引入插件依赖）。
+
+    读不到 / 不存在的 id 一律回退原 id，卡面不会因为主题库缺失而渲染失败。
+    """
+    tid = str(theme_id or "").strip()
+    if not tid.startswith("fx_"):
+        return ""
+    try:
+        data = json.loads(Path(__file__).with_name("fixed_themes.json")
+                          .read_text(encoding="utf-8"))
+        for t in data.get("themes") or []:
+            if str(t.get("id") or "") == tid:
+                return str(t.get("label") or tid)
+    except Exception:
+        pass
+    return tid
+
+
+def _theme_badge(theme_id: str, data_dir=None) -> Image.Image | None:
+    """立绘封面左上角的「套装编号 + 名称」小胶囊（v0.85.0 用户要求）。
+
+    只在传入 fx_ 主题时返回图；老调用方 / 抽卡主链路 theme 为空 → 卡面完全不变。
+    """
+    tid = str(theme_id or "").strip()
+    if not tid.startswith("fx_"):
+        return None
+    text = f"{tid} · {_fixed_theme_label(tid)}"
+    f = load_font(15, "body", data_dir)
+    fb = load_font(15, "name", data_dir)
+    tw = int(text_width(text, f, fb))
+    pad_x, pad_y = 10, 5
+    w, h = tw + pad_x * 2, f.size + pad_y * 2
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2,
+                        fill=(18, 24, 38, 184), outline=(126, 196, 255, 224), width=1)
+    _mixed(im, (pad_x, pad_y), text, f, fb, (255, 255, 255, 246))
+    return im
+
+
 def _wrap(text: str, font, max_w: int, max_lines: int = 2, fallback=None) -> list:
     """按像素宽度折行（中文逐字），最多 max_lines 行；fallback 支持缺字回落。"""
     lines, cur, cur_w = [], "", 0.0
@@ -480,7 +522,7 @@ def _quote_layout(text: str, data_dir, max_w: int) -> tuple:
 def render_card(portrait_path, entry: dict, *, date_str: str, same_count: int = 1,
                 total_count: int = 1, rerolled: bool = False, out_path=None,
                 data_dir=None, seal_pos="name", scrim=100,
-                today_rank: int = 0) -> str:
+                today_rank: int = 0, theme_id: str = "") -> str:
     """渲染今日老婆卡，返回输出路径。portrait 必须存在（无图不渲染）。
 
     `seal_pos` 印章位置（name / top_left / top_right）、`scrim` 遮罩浓度百分比
@@ -634,6 +676,11 @@ def render_card(portrait_path, entry: dict, *, date_str: str, same_count: int = 
     badge_x = _PAD_X
     badge_y = 34 if seal_pos != "top_left" else 28 + _SEAL + 32 + 12
     layer.alpha_composite(badge, (badge_x, badge_y))
+
+    # v0.85.0：套装编号 + 名称挂在「今日老婆」胶囊正下方；没有 fx_ 主题就不画
+    theme_badge = _theme_badge(theme_id, data_dir)
+    if theme_badge is not None:
+        layer.alpha_composite(theme_badge, (badge_x, badge_y + badge.height + 8))
 
     # ---- 第 0 层（最上）：作品眉标（只写作品名，不再拼类型后缀） ----
     series = str(entry.get("series") or "").strip()
