@@ -77,6 +77,8 @@ avatarOf hashColor charAvatarOf colorOf rerollLabel tv brandColor zhLocale
 bindRows bindSeriesOpts bindRawOpen bindLoading loadBindPools onBindRawInput
 addBindRow setRowGid setRowSeries removeBindRow
 galWidth galHeight galThemeResolved
+tryThemeSource tryFixedTheme onTryThemeSourceChange
+galThemeSource onGalThemeSourceChange toggleGalThemeSource
 importOverwrite dedupeOpen dedupeGroups dedupeSelected dedupeBusy dedupeResult
 dedupeSelectedCount dedupeDupCount openDedupe loadDuplicates doDedupe
 relStatus relBusy loadRelStatus

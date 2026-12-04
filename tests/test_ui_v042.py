@@ -676,16 +676,27 @@ check("生成源整卡点击选中，封面单独看大图",
       and '@click.stop="openViewer(g.path, genSourceLabel(g))"' in PAGE
       and ".gen-strip .gal-item { flex: 0 0 84px; cursor: pointer; }" in PAGE)
 
-# ---------- ㉔ v0.85.0：手动选套装 / 按编号顺序批量 / 封面套装角标 ----------
-check("生成弹窗可手动指定固定套装，且优先于普通主题下拉",
-      'var galFixedTheme = Vue.ref("");' in PAGE
+# ---------- ㉔ v0.85.0 / v0.87.0：手动选套装 / 按编号顺序批量 / 封面套装角标 ----------
+check("固定套装与旧版主题互斥：试画台 + 生成弹窗都有独立模式（v0.87.0）",
+      'var tryThemeSource = Vue.ref("legacy");' in PAGE
+      and 'var tryFixedTheme = Vue.ref("fx_01");' in PAGE
+      and 'var galThemeSource = Vue.ref("legacy");' in PAGE
+      and 'function tryThemeEffective()' in PAGE
+      and 'function galThemeEffective()' in PAGE
       and 'var fixedThemeOpts = Vue.computed(' in PAGE
+      and PAGE.count('<n-radio-button value="fixed">固定套装（fx 50 套）</n-radio-button>') == 2
+      and 'v-model:value="tryFixedTheme"' in PAGE
       and 'v-model:value="galFixedTheme"' in PAGE
-      and 'theme: galFixedTheme.value || galTheme.value,' in PAGE
-      and '(galFixedTheme.value || galTheme.value || "")' in PAGE
-      and "galFixedTheme: galFixedTheme" in PAGE
-      and "fixedThemeOpts: fixedThemeOpts" in PAGE
-      and "theme: galFixedTheme.value || galTheme.value," in PAGE)
+      and 'theme: tryThemeEffective(),' in PAGE
+      and 'theme: galThemeEffective(),' in PAGE
+      and 'theme: (tryArtistMade.value ? "" : tryThemeEffective())' in PAGE
+      and 'theme: (galArtistMade.value ? "" : galThemeEffective())' in PAGE
+      and 'outfit: tryThemeSource.value === "fixed" ? "" : tryOutfit.value' in PAGE
+      and 'outfit: galThemeSource.value === "fixed" ? "" : galOutfit.value' in PAGE
+      and 'tryThemeSource: tryThemeSource' in PAGE
+      and 'galThemeSource: galThemeSource' in PAGE
+      and 'toggleGalThemeSource: toggleGalThemeSource' in PAGE
+      and "fixedThemeOpts: fixedThemeOpts" in PAGE)
 check("两个批量弹窗都有「按编号顺序」模式，后端透传 order",
       PAGE.count('<n-radio-button value="order">按编号顺序</n-radio-button>') == 2
       and 'if m in ("order", "ordered", "顺序", "按编号"):' in API

@@ -1889,16 +1889,31 @@
                 <div v-if="tryStep === 2">
                   <n-space align="center" :wrap="true" size="small">
                     <n-button size="small" @click="tryStep = 1">← 上一步</n-button>
-                    <span style="font-size: 13px;">主题：</span>
-                    <!-- v0.19.0：主题表涨到 27 项（含 12 个「画风 · xxx」），加 filterable
-                         才能输入关键词筛选 -->
-                    <n-select v-model:value="tryTheme" :options="themeOpts" size="small"
-                              style="width: 200px;" filterable
-                              @update:value="onThemeChange"></n-select>
-                    <n-input v-model:value="tryOutfit" size="small" clearable
-                             placeholder="穿搭（可选，留空 = 随机，如：白色婚纱、女仆装）"
-                             style="width: 260px;"
-                             @change="generatePromptPreview()"></n-input>
+                    <span style="font-size: 13px;">主题来源</span>
+                    <n-radio-group v-model:value="tryThemeSource" size="small"
+                                   @update:value="onTryThemeSourceChange">
+                      <n-radio-button value="legacy">旧版主题</n-radio-button>
+                      <n-radio-button value="fixed">固定套装（fx 50 套）</n-radio-button>
+                    </n-radio-group>
+                    <template v-if="tryThemeSource === 'fixed'">
+                      <n-select v-model:value="tryFixedTheme" :options="fixedThemeOpts" size="small"
+                                filterable placeholder="选择固定套装"
+                                style="width: 250px;"
+                                @update:value="onThemeChange"></n-select>
+                      <span class="bind-tip" style="margin-top: 0;"
+                            title="固定套装自带穿搭 / 背景 / 姿势 / 画风，不叠加旧版主题或随机穿搭">本轮只按所选套装出图，不混入旧版主题</span>
+                    </template>
+                    <template v-else>
+                      <!-- v0.19.0：主题表涨到 27 项（含 12 个「画风 · xxx」），加 filterable
+                           才能输入关键词筛选 -->
+                      <n-select v-model:value="tryTheme" :options="themeOpts" size="small"
+                                style="width: 200px;" filterable
+                                @update:value="onThemeChange"></n-select>
+                      <n-input v-model:value="tryOutfit" size="small" clearable
+                               placeholder="穿搭（可选，留空 = 随机，如：白色婚纱、女仆装）"
+                               style="width: 260px;"
+                               @change="generatePromptPreview()"></n-input>
+                    </template>
                     <n-input v-model:value="tryCustom" size="small" clearable
                              placeholder="自定义附加要求（可选，如：红色蝴蝶结，手持小猫）"
                              style="width: 320px;"></n-input>
@@ -2191,11 +2206,20 @@
                   <n-input-number v-if="galMode === 'img2img'" v-model:value="galHeight"
                                   :min="256" :max="4096" :step="16"
                                   placeholder="高（空=配置）" style="width: 128px;"></n-input-number>
-                  <!-- v0.7.0：主题快选 + 主按钮（v0.6.2 的「查看/编辑提示词」并入主按钮——
-                       点主按钮打开提示词面板，在面板里点「开始生成」才出图） -->
-                  <n-select v-model:value="galTheme" :options="themeOpts" size="small"
+                  <!-- v0.87.0：主题来源分离——固定套装与旧版主题互斥，界面上不再并排混选 -->
+                  <n-select v-if="galThemeSource === 'fixed'"
+                            v-model:value="galFixedTheme" :options="fixedThemeOpts" size="small"
+                            filterable placeholder="固定套装"
+                            style="width: 230px;"
+                            @update:value="galPromptConfirmed = false"></n-select>
+                  <n-select v-else v-model:value="galTheme" :options="themeOpts" size="small"
                             style="width: 190px;" filterable
                             @update:value="galPromptConfirmed = false"></n-select>
+                  <n-button size="tiny" quaternary
+                            :title="galThemeSource === 'fixed' ? '切换到旧版主题' : '切换到固定套装（fx）'"
+                            @click="toggleGalThemeSource">
+                    {{ galThemeSource === 'fixed' ? '旧版主题' : '固定套装' }}
+                  </n-button>
                   <n-button type="primary" size="small"
                             :disabled="!galCharId" @click="openPromptModal">
                     {{ galMode === "img2img" ? "按所选图生成…" : (galMode === "swap" ? "角色替换生成…" : "开始补图…") }}
@@ -4234,23 +4258,32 @@
              @update:show="v => (v || (galDimOpen = ''))">
       <n-space vertical size="medium">
         <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px;">
-          <span class="bind-tip" style="margin-top: 0;">主题</span>
-          <n-select v-model:value="galTheme" :options="themeOpts" size="small"
-                    style="width: 200px;" filterable
-                    @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
-          <!-- v0.85.0：手动指定固定套装（50 套），优先于上面的普通主题下拉 -->
-          <n-select v-model:value="galFixedTheme" :options="fixedThemeOpts" size="small"
-                    clearable filterable placeholder="固定套装（可选）"
-                    style="width: 220px;"
-                    @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
-          <!-- v0.29.10：random 实摇主题不黑箱——种子按 角色+日期+seq 恒定，
-               摇中什么此前完全看不见（实测摇中黏土手办主题、画风重摇永远原地踏步） -->
-          <span class="bind-tip" style="margin-top: 0;"
-                v-if="galTheme === 'random' && galThemeResolved">本轮摇出：{{ galThemeResolved.label }}</span>
-          <n-input v-model:value="galOutfit" size="small" clearable
-                   placeholder="穿搭（可选，留空 = 随机）"
-                   style="width: 200px;"
-                   @change="genPromptPreview()"></n-input>
+          <span class="bind-tip" style="margin-top: 0;">主题来源</span>
+          <n-radio-group v-model:value="galThemeSource" size="small"
+                         @update:value="onGalThemeSourceChange">
+            <n-radio-button value="legacy">旧版主题</n-radio-button>
+            <n-radio-button value="fixed">固定套装（fx 50 套）</n-radio-button>
+          </n-radio-group>
+          <template v-if="galThemeSource === 'fixed'">
+            <n-select v-model:value="galFixedTheme" :options="fixedThemeOpts" size="small"
+                      filterable placeholder="选择固定套装" style="width: 250px;"
+                      @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
+            <span class="bind-tip" style="margin-top: 0;"
+                  title="固定套装自带穿搭 / 背景 / 姿势 / 画风，不叠加旧版主题或随机穿搭">本轮只按所选套装出图，不混入旧版主题</span>
+          </template>
+          <template v-else>
+            <n-select v-model:value="galTheme" :options="themeOpts" size="small"
+                      style="width: 200px;" filterable
+                      @update:value="galAttempt = 0; resetGalDimCtl(); genPromptPreview()"></n-select>
+            <!-- v0.29.10：random 实摇主题不黑箱——种子按 角色+日期+seq 恒定，
+                 摇中什么此前完全看不见（实测摇中黏土手办主题、画风重摇永远原地踏步） -->
+            <span class="bind-tip" style="margin-top: 0;"
+                  v-if="galTheme === 'random' && galThemeResolved">本轮摇出：{{ galThemeResolved.label }}</span>
+            <n-input v-model:value="galOutfit" size="small" clearable
+                     placeholder="穿搭（可选，留空 = 随机）"
+                     style="width: 200px;"
+                     @change="genPromptPreview()"></n-input>
+          </template>
           <n-input v-model:value="galCustom" size="small" clearable
                    placeholder="自定义附加要求（可选，如：红色蝴蝶结）"
                    style="width: 280px;"></n-input>
@@ -7772,6 +7805,39 @@
           return { label: String(t.id) + " · " + String(t.label || ""), value: String(t.id) };
         });
       });
+      // v0.87.0：固定套装(fx) 与旧版主题互斥——两套下拉不再同时生效，
+      // 避免「选了 fx 又被旧版主题 / 随机穿搭污染」。fx 模式没选时默认 fx_01。
+      var tryThemeSource = Vue.ref("legacy");
+      var tryFixedTheme = Vue.ref("fx_01");
+      var galThemeSource = Vue.ref("legacy");
+      function tryThemeEffective() {
+        return String(tryThemeSource.value) === "fixed"
+          ? String(tryFixedTheme.value || "fx_01") : String(tryTheme.value || "");
+      }
+      function galThemeEffective() {
+        return String(galThemeSource.value) === "fixed"
+          ? String(galFixedTheme.value || "fx_01") : String(galTheme.value || "");
+      }
+      function onTryThemeSourceChange() {
+        tryAttempt.value = 0;
+        if (tryThemeSource.value === "fixed" && !tryFixedTheme.value) {
+          tryFixedTheme.value = "fx_01";
+        }
+        generatePromptPreview();
+      }
+      function onGalThemeSourceChange() {
+        galAttempt.value = 0;
+        resetGalDimCtl();
+        if (galThemeSource.value === "fixed" && !galFixedTheme.value) {
+          galFixedTheme.value = "fx_01";
+        }
+        genPromptPreview();
+      }
+      function toggleGalThemeSource() {
+        galThemeSource.value = (galThemeSource.value === "fixed" ? "legacy" : "fixed");
+        galPromptConfirmed.value = false;
+        onGalThemeSourceChange();
+      }
       async function loadThemes() {
         try {
           var res = await apiGet("themes");
@@ -7796,8 +7862,8 @@
         try {
           var res = await apiPost("prompt/preview", {
             id: tryCharId.value,
-            theme: tryTheme.value,
-            outfit: tryOutfit.value,
+            theme: tryThemeEffective(),
+            outfit: tryThemeSource.value === "fixed" ? "" : tryOutfit.value,
             custom: tryCustom.value,
             attempt: tryAttempt.value,
             override: overrideOf()
@@ -7820,8 +7886,9 @@
         tryArtistLoading.value = true;
         try {
           var res = await apiPost("prompt/artist", {
-            id: tryCharId.value, theme: tryTheme.value || "",
-            custom: tryCustom.value || "", outfit: tryOutfit.value || "",
+            id: tryCharId.value, theme: tryThemeEffective(),
+            custom: tryCustom.value || "",
+            outfit: tryThemeSource.value === "fixed" ? "" : (tryOutfit.value || ""),
             attempt: tryAttempt.value || 0, override: overrideOf()
           });
           tryPrompt.value = (res && res.prompt) || "";
@@ -8028,7 +8095,7 @@
         try {
           var payload = { kind: "try", id: tryCharId.value,
                           prompt: String(tryPrompt.value || "").trim(),
-                          theme: (tryArtistMade.value ? "" : (tryTheme.value || "")) };
+                          theme: (tryArtistMade.value ? "" : tryThemeEffective()) };
           // v0.21.0：维度随提示词直通（试画台预览展示的那份；体型单独展示在此合并）
           var _td = (tryDims.value || []).map(function (d) { return [d.label, d.zh]; });
           if (String(tryBodyZh.value || "").trim()) _td.push(["体型", tryBodyZh.value]);
@@ -9346,6 +9413,7 @@
       }
       function galPromptKeyNow() {
         return galMode.value + "|" + (galRefsSel.value || []).join(">")
+             + "|" + String(galThemeSource.value)
              + "|" + String(galFixedTheme.value || "")
              + "|" + String(galTheme.value || "");
       }
@@ -9366,8 +9434,8 @@
         try {
           var res = await apiPost("prompt/preview", {
             id: galCharId.value,
-            theme: galFixedTheme.value || galTheme.value,
-            outfit: galOutfit.value,
+            theme: galThemeEffective(),
+            outfit: galThemeSource.value === "fixed" ? "" : galOutfit.value,
             custom: galCustom.value,
             attempt: galAttempt.value, override: galPreviewOverride(),
             dim_state: galDimStatePayload()
@@ -9391,8 +9459,9 @@
         galArtistLoading.value = true;
         try {
           var res = await apiPost("prompt/artist", {
-            id: galCharId.value, theme: galTheme.value || "",
-            custom: galCustom.value || "", outfit: galOutfit.value || "",
+            id: galCharId.value, theme: galThemeEffective(),
+            custom: galCustom.value || "",
+            outfit: galThemeSource.value === "fixed" ? "" : (galOutfit.value || ""),
             attempt: galAttempt.value || 0, override: galPreviewOverride()
           });
           galPrompt.value = (res && res.prompt) || "";
@@ -9450,8 +9519,7 @@
         // v0.15.0：主题随任务下发，归档时写进立绘行（详情弹窗展示）
         // v0.40.0：画师直出的提示词不随档预设主题（题材只是灵感，记录了会误导）
         var payload = { kind: "refill", id: galCharId.value,
-                        theme: (galArtistMade.value ? ""
-                                : (galFixedTheme.value || galTheme.value || "")) };
+                        theme: (galArtistMade.value ? "" : galThemeEffective()) };
         if (galAsRef.value) { payload.no_archive = true; }   // v0.7.5：只生成不归档
         if (galMode.value === "img2img") {
           ensureDefaultGenSource();
@@ -13239,6 +13307,8 @@
         tryNameOf: tryNameOf,
         tryMode: tryMode, tryOverride: tryOverride, tryElapsed: tryElapsed,
         tryStep: tryStep, tryTheme: tryTheme, themeOpts: themeOpts,
+        tryThemeSource: tryThemeSource, tryFixedTheme: tryFixedTheme,
+        onTryThemeSourceChange: onTryThemeSourceChange,
         tryOutfit: tryOutfit,
         tryCustom: tryCustom, tryDims: tryDims, tryBodyZh: tryBodyZh,
         tryPrompt: tryPrompt, tryPromptSource: tryPromptSource,
@@ -13376,7 +13446,9 @@
         galSrcHint: galSrcHint,
         doDetailGenerate: doDetailGenerate,
         galTheme: galTheme, galFixedTheme: galFixedTheme,
-        fixedThemeOpts: fixedThemeOpts,
+        galThemeSource: galThemeSource, fixedThemeOpts: fixedThemeOpts,
+        onGalThemeSourceChange: onGalThemeSourceChange,
+        toggleGalThemeSource: toggleGalThemeSource,
         galThemeResolved: galThemeResolved,
         galTab: galTab, galTabs: galTabs, switchGalTab: switchGalTab,
         // v0.73.0：角色详情「试穿」页签（成果按分类进图库，确认后才转立绘）
