@@ -1488,7 +1488,7 @@
                       {{ r.width && r.height ? r.width + ' × ' + r.height + ' ' + grShape(r) : '尺寸未知' }}
                       · {{ grSize(r.size) }}
                     </div>
-                    <div class="gr-card-file" :title="r.path">{{ grName(r, "未命名全局图") }} · {{ (r.ext || 'img').toUpperCase() }}</div>
+                    <div class="gr-card-file" :title="r.path">{{ grName(r) ? grName(r) + ' · ' : '' }}{{ (r.ext || 'img').toUpperCase() }}</div>
                   </div>
                   <div class="gr-card-ops">
                     <w-icon-btn icon="edit" size="tiny" tip="编辑标签 / 备注"
@@ -1522,7 +1522,7 @@
                   ? grDetail.width + ' × ' + grDetail.height + ' ' + grShape(grDetail)
                   : '未知' }}</div>
                 <div class="k">文件</div>
-                <div class="v">{{ grName(grDetail) }} · {{ grSize(grDetail.size) }} ·
+                <div class="v">{{ grName(grDetail) ? grName(grDetail) + ' · ' : '' }}{{ grSize(grDetail.size) }} ·
                   {{ (grDetail.ext || 'img').toUpperCase() }}</div>
                 <div class="k">添加时间</div>
                 <div class="v">{{ fmtTime(grDetail.created_at) }}</div>
@@ -1543,7 +1543,7 @@
                      style="width: 480px;">
               <n-space vertical size="small">
                 <div class="bind-tip" style="margin-top: 0;" v-if="grNoteEdit">
-                  {{ grName(grNoteEdit) }} · {{ grNoteEdit.width && grNoteEdit.height ? grNoteEdit.width + '×' + grNoteEdit.height : '' }}
+                  {{ grName(grNoteEdit) ? grName(grNoteEdit) + ' · ' : '' }}{{ grNoteEdit.width && grNoteEdit.height ? grNoteEdit.width + '×' + grNoteEdit.height : '' }}
                 </div>
                 <n-input v-model:value="grNoteText" type="textarea" :rows="3"
                          placeholder="例如：夏日海边白裙 / 赛博朋克 / 适合角色替换的全身站姿"></n-input>
@@ -2473,8 +2473,8 @@
                                         ? '再点一次确认停用' : '停用（软删除：不参与生成，文件与绑定保留，可随时恢复）'"
                                   @click.stop="disableGalRef(r)"></w-icon-btn>
                     </div>
-                    <div class="gal-meta" :title="r.path">
-                      {{ grName(r, "未命名参考图") }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · {{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
+                    <div class="gal-meta">
+                      {{ grName(r) ? grName(r) + ' · ' : '' }}{{ refInfo(r) ? refInfo(r) + ' · ' : '' }}{{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
                     </div>
                   </div>
                 </n-gi>
@@ -2505,8 +2505,8 @@
                                           ? '再点一次确认彻底删除' : '彻底删除（摘停用绑定 + 文件进回收站）'"
                                     @click.stop="deleteGalRefHard(r)"></w-icon-btn>
                       </div>
-                      <div class="gal-meta" :title="r.path">
-                        {{ grName(r, "未命名参考图") }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · 已停用{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
+                      <div class="gal-meta">
+                        {{ grName(r) ? grName(r) + ' · ' : '' }}{{ refInfo(r) ? refInfo(r) + ' · ' : '' }}已停用{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
                       </div>
                     </div>
                   </n-gi>
@@ -2542,7 +2542,7 @@
                                             ? '再点一次确认物理删除文件' : '物理删除这个文件'"
                                       @click.stop="deleteOrphan(o)"></w-icon-btn>
                         </div>
-                        <div class="gal-meta">{{ grName(o, "未绑定图片") }} · 未绑定</div>
+                        <div class="gal-meta">{{ grName(o) ? grName(o) + ' · ' : '' }}未绑定</div>
                         <div class="gal-meta" v-if="o.duration_ms > 0">
                           生成转入 · 耗时 {{ fmtDur(o.duration_ms) }}
                         </div>
@@ -2579,7 +2579,7 @@
                     <img v-if="r.thumb" :src="r.thumb" class="clickable-img" alt="参考图"
                          title="点击查看大图" @click.stop="openViewer(r.path, r.display_name || '参考图')">
                     <div v-else class="gal-meta">文件丢失</div>
-                    <div class="gal-meta" :title="r.path">{{ grName(r, "未命名参考图") }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · {{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}</div>
+                    <div class="gal-meta">{{ grName(r) ? grName(r) + ' · ' : '' }}{{ refInfo(r) ? refInfo(r) + ' · ' : '' }}{{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}</div>
                   </div>
                 </div>
                 <div v-else class="lib-empty">还没有参考图：到「参考图」页签上传，或从立绘转入。</div>
@@ -6334,20 +6334,11 @@
         return ratio > 1.05 ? "· 横版" : (ratio < 0.95 ? "· 竖版" : "· 方图");
       }
       function grName(r, fallback) {
-        // v0.82.0：大图 ✎ 改的是 image_names 映射，所有图片列表统一优先显示它；
-        // 没有映射才回落文件名。立绘项用 file / abs，参考图与全局图库用 path。
+        // v0.83.3：只认 ✎ 写进 image_names 的显示名。没命名就不展示任何名字——
+        // 原始磁盘文件名（含 upload_... / Qwen_image... 自动产物）一律不往界面上糊。
+        // 少数下拉 / 提示语需要可读标题时由调用方显式传 fallback。
         var named = String((r && r.display_name) || "").trim();
-        if (named) { return named; }
-        var p = String((r && (r.path || r.file || r.abs)) || "");
-        var base = p.split("/").pop() || p;
-        // v0.83.2：上传 / Qwen 自动产物名（upload_1795767362_Qwen_image_2.1_00001.png
-        // 这类）对用户没有意义，不往界面上糊；改用调用方给的友好占位名。
-        var stem = base.replace(/\.[^.]+$/, "");
-        if (/^upload_\d+_/i.test(base) || /^qwen_image/i.test(base)
-            || /^[0-9a-f]{12,}$/i.test(stem)) {
-          return fallback || "未命名图片";
-        }
-        return base;
+        return named || fallback || "";
       }
       // v0.82.1：生成源 / 头像弹窗以前把「参考图」「立绘 #N」当主标题，
       // 用户改过的名字根本没机会露面；现在名字在前，类型只当补充标注。
@@ -6369,7 +6360,7 @@
       var globalRefOpts = Vue.computed(function () {
         return (globalRefs.value || []).filter(function (r) { return r.exists !== false; })
           .map(function (r) {
-            var nm = grName(r);
+            var nm = grName(r, "未命名全局图");
             return { label: (r.note ? r.note + " · " : "") + nm, value: r.path };
           });
       });
@@ -6513,10 +6504,10 @@
         var all = [].concat(wardRefs.value || [], wardPortraits.value || [], globalRefs.value || []);
         for (var i = 0; i < all.length; i++) {
           if (_samePath(all[i].path, path)) {
-            return (all[i].note ? all[i].note + " · " : "") + grName(all[i]);
+            return (all[i].note ? all[i].note + " · " : "") + grName(all[i], "未命名图片");
           }
         }
-        return grName({ path: path });
+        return grName({ path: path }, "未命名图片");
       }
       // v0.73.1：上传时没改名会落成一串内容哈希，卡片上糊一长条看不清；
       // 纯十六进制文件名一律显示「未命名衣物」，其余限长避免撑破卡片。
@@ -6532,7 +6523,7 @@
             return "[" + all[i].category_label + "] " + clothDisplayName(all[i]);
           }
         }
-        return grName({ path: path });
+        return grName({ path: path }, "未命名衣物");
       }
       function wardCatsOfSelected() {
         var cats = [];
@@ -7582,7 +7573,7 @@
           .map(function (r, i) {
             return {
               path: r.path, thumb: r.thumb, exists: r.exists !== false,
-              label: (r.note ? r.note + " · " : "") + grName(r),
+              label: (r.note ? r.note + " · " : "") + grName(r, "未命名图片"),
               sub: (r.width && r.height ? r.width + "×" + r.height + " · " : "") + grSize(r.size)
             };
           });
@@ -9581,7 +9572,7 @@
             return "[" + all[i].category_label + "] " + clothDisplayName(all[i]);
           }
         }
-        return grName({ path: path });
+        return grName({ path: path }, "未命名衣物");
       }
       function galTryonCats() {
         var cats = [];

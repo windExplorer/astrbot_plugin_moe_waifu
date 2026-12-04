@@ -654,10 +654,10 @@ check("参考图列表补尺寸 / 存储信息且显示名归一到 data 相对�
       and '"file_name": Path(fp).name' in API
       and "_image_rel_key(plugin, _safe_data_file" in API
       and "refInfo(r)" in PAGE)
-check("自动产物文件名不往界面上糊（v0.83.2）",
-      "/^upload_\\d+_/i.test(base)" in PAGE
-      and 'grName(r, "未命名参考图")' in PAGE
-      and 'grName(o, "未绑定图片")' in PAGE
+check("未命名的图片不展示任何名字（v0.83.3）",
+      'return named || fallback || "";' in PAGE
+      and "grName(r) ? grName(r) + ' · ' : ''" in PAGE
+      and 'grName(r, "未命名参考图")' not in PAGE
       and "r.file_name) parts.push" not in PAGE)
 
 if FAILURES:

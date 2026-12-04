@@ -122,15 +122,15 @@ if (gnStart < 0) fail('找不到 grName（显示名口径可能回退旧版）')
 const gnSrc = html.slice(gnStart, html.indexOf('\n      }', gnStart) + 8);
 const grNameReal = new Function(gnSrc + '\nreturn grName;')();
 const ugly = 'refs/upload_1795767362_Qwen_image_2.1_00001.png';
-if (grNameReal({ path: ugly }) !== '未命名图片'
+if (grNameReal({ path: ugly }) !== ''
     || grNameReal({ path: ugly }, '未命名参考图') !== '未命名参考图') {
-  fail('自动产物文件名仍被当成显示名（应回退友好占位）');
+  fail('未命名图片仍被当成显示名（应为空 / 调用方显式 fallback）');
 }
 if (grNameReal({ display_name: '星空泳装', path: ugly }) !== '星空泳装') {
-  fail('✎ 改过的名字没盖住自动产物文件名');
+  fail('✎ 改过的名字没显示出来');
 }
-if (grNameReal({ path: 'refs/我自己的图.png' }) !== '我自己的图.png') {
-  fail('grName 把正常文件名也吞了');
+if (grNameReal({ path: 'refs/我自己的图.png' }) !== '') {
+  fail('没命名的原始文件名仍被展示');
 }
 // v0.82.1：生成源标签函数从页面原样抠出，真跑改名优先；不再在测试里复制一份口径
 const gslStart = html.indexOf('function genSourceLabel(g) {');
