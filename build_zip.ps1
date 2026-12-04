@@ -58,10 +58,11 @@ if (Test-Path $zipPath) {
 }
 
 # --- files that go into the release ---
-# Keep this in sync with main.py's reload list (store / card / pool / draw /
-# prompt_gen / avatars / batch_fill / webui_api).
+# Keep this in sync with main.py's reload list (fixed_themes / store / card /
+# pool / draw / prompt_gen / avatars / batch_fill / webui_api).
 $includeList = @(
     "main.py",
+    "fixed_themes.py",
     "pool.py",
     "draw.py",
     "card.py",

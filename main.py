@@ -180,7 +180,7 @@ class MoeWaifuPlugin(Star):
         """热重载自研子模块（依赖序）。main 里全部走模块属性访问（pool.xxx），
         reload 后自动生效，无需重新绑定函数对象。"""
         pkg = __package__
-        for name in ("store", "card", "pool", "draw", "prompt_gen",
+        for name in ("fixed_themes", "store", "card", "pool", "draw", "prompt_gen",
                      "avatars", "batch_fill", "webui_api"):
             mod = sys.modules.get(f"{pkg}.{name}")
             if mod is not None:

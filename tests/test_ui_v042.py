@@ -29,6 +29,7 @@ PAGE_BYTES = PAGE_PATH.read_bytes()
 MAIN = (ROOT / "main.py").read_text(encoding="utf-8")
 AVATARS = (ROOT / "avatars.py").read_text(encoding="utf-8")
 API = (ROOT / "webui_api.py").read_text(encoding="utf-8")
+BF = (ROOT / "batch_fill.py").read_text(encoding="utf-8")
 STORE = (ROOT / "store.py").read_text(encoding="utf-8")
 CARD = (ROOT / "card.py").read_text(encoding="utf-8")
 
@@ -619,6 +620,29 @@ check("批量生成支持自定义张数（前端张数输入 + 后端 count 口
 check("张数改造不破坏预览=实出（char_start 仍按 themes 原样下发）",
       "count: Number(galFillCount.value)" in PAGE
       and "themes: ids" in PAGE)
+
+# ---------- ㉑ v0.83.0：30 套固定主题（默认新版 / 可选旧版） ----------
+check("两个批量弹窗都有主题模式切换且默认新版",
+      'var batchThemeMode = Vue.ref("fixed")' in PAGE
+      and 'var galFillMode = Vue.ref("fixed")' in PAGE
+      and PAGE.count('v-model:value="batchThemeMode"') == 1
+      and PAGE.count('v-model:value="galFillMode"') == 1
+      and 'batchThemeMode: batchThemeMode' in PAGE
+      and 'galFillMode: galFillMode' in PAGE)
+check("预览 / 换一个 / 实跑都带 theme_mode（预览=实出）",
+      PAGE.count("theme_mode: batchThemeMode.value") == 2
+      and PAGE.count("theme_mode: galFillMode.value") == 4
+      and "Vue.watch(batchThemeMode" in PAGE
+      and "Vue.watch(galFillMode" in PAGE)
+check("后端默认固定模式、标签与模式出口齐备",
+      'm = str((body or {}).get("theme_mode") or "fixed").strip().lower()' in API
+      and "def plan_themes(" in BF
+      and '"fixed_themes": [{"id": t["id"], "label": t["label"]}' in API
+      and 'set(fixed_themes.ids())' in API
+      and '"used_themes": list(used)' in API)
+check("停用立绘不占套装：已用主题走启用中立绘列表",
+      'rows = plugin._store.list_portraits(cid)' in API
+      and "plan_themes(" in API and "fixed_theme_plan(" in BF)
 
 if FAILURES:
     print(f"test_ui_v042: {len(FAILURES)} FAILED")

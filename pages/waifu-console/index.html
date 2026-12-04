@@ -4419,8 +4419,16 @@
                       filterable placeholder="留空 = 全部角色"></n-select>
             <span v-else class="bind-tip" style="margin-top: 0;">全部角色 · 无需再筛选</span>
           </div>
+          <!-- v0.83.0：默认新版固定 30 套；旧版随机保留为可选项 -->
+          <n-radio-group v-model:value="batchThemeMode" size="small">
+            <n-radio-button value="fixed">固定主题（30 套）</n-radio-button>
+            <n-radio-button value="legacy">旧版随机</n-radio-button>
+          </n-radio-group>
           <n-button size="small" type="primary" secondary :loading="batchPreviewLoading"
                     :disabled="batchRunning" @click="doBatchPreview">预览</n-button>
+        </div>
+        <div class="bind-tip" style="margin-top: 0;">
+          新版按角色从未用过的固定套装里随机抽，30 套用尽才回退旧版随机模板；预览可逐角色「换一个」。
         </div>
         <div v-if="batchPreview" class="bind-tip" style="margin-top: 0;">
           将补 {{ batchPreview.items.length }} 个角色 / {{ batchPreview.total }} 张<span
@@ -4742,9 +4750,17 @@
           <n-button size="tiny" secondary :disabled="batchRunning || galFillNeed <= 0"
                     @click="galFillCount = Math.max(1, galFillNeed)">按配额缺口</n-button>
         </div>
+        <!-- v0.83.0：默认固定 30 套（每角色独立随机、不重复），可切回旧版随机 -->
+        <div class="fill-count-row">
+          <span class="fill-count-lab">主题模式</span>
+          <n-radio-group v-model:value="galFillMode" size="small">
+            <n-radio-button value="fixed">固定主题（30 套）</n-radio-button>
+            <n-radio-button value="legacy">旧版随机</n-radio-button>
+          </n-radio-group>
+        </div>
         <div class="bind-tip" style="margin-top: 0;">
-          本次将生成 {{ galFillRows.length }} 张立绘。每张套一个主题自动轮换，
-          可单张「换一个」或整体重随机——实跑按下面确认的序列出图。
+          新版从该角色未用过的固定套装里随机抽，30 套用尽才回退旧版；停用 / 删除的立绘不占套装。
+          本次将生成 {{ galFillRows.length }} 张立绘，可单张「换一个」或整体重随机——实跑按确认的序列出图。
         </div>
         <div class="stack" v-if="galFillRows.length > 0"
              style="max-height: 260px; overflow-y: auto;">
@@ -7666,6 +7682,8 @@
       var tryStyle = Vue.ref("");
       var tryPromptLoading = Vue.ref(false);
       var themes = Vue.ref([]);
+      // v0.83.0：30 套固定主题单列——只给批量弹窗用，不进手动主题下拉
+      var fixedThemes = Vue.ref([]);
       // v0.41.0：主题下拉按类别排序——完整场景（scene_，整套构图手动选用）
       // 放最前，普通选项（随机 + 内容主题）随后，立绘模板与画风放最后。
       // 注意：页面 vendored 的 naive-ui 不支持 type:"group" 表头（选项会被
@@ -7697,6 +7715,7 @@
         try {
           var res = await apiGet("themes");
           themes.value = (res && res.themes) || [];
+          fixedThemes.value = (res && res.fixed_themes) || [];
         } catch (e) { /* 主题列表失败不阻塞，下拉置空 */ }
       }
       function onThemeChange() { tryAttempt.value = 0; generatePromptPreview(); }
@@ -8859,7 +8878,8 @@
         galDetailOpen.value = true;
       }
       function themeLabel(id) {
-        var t = (themes.value || []).find(function (x) { return x.id === id; });
+        var all = [].concat(themes.value || [], fixedThemes.value || []);
+        var t = all.find(function (x) { return x.id === id; });
         return t ? t.label : String(id || "");
       }
       // v0.20.0：参考图详情（生成的图带 ref_meta；上传的图无记录如实提示）
@@ -8890,6 +8910,8 @@
       // ---- 批量补图队列（v0.16.0）：范围筛选 → dry-run 预览 → 启动/停止/进度轮询 ----
       var batchOpen = Vue.ref(false);
       var batchMode = Vue.ref("all");
+      // v0.83.0：批量主题模式默认新版固定 30 套，可选旧版随机池
+      var batchThemeMode = Vue.ref("fixed");
       var batchPacks = Vue.ref([]);
       var batchSeries = Vue.ref([]);
       var batchChars = Vue.ref([]);
@@ -8938,6 +8960,8 @@
           return (arr || []).filter(function (v) { return !!String(v || "").trim(); });
         }
         return { mode: batchMode.value,
+                 // v0.83.0：主题模式默认固定 30 套，可选旧版随机池
+                 theme_mode: batchThemeMode.value,
                  packs: ids(batchPacks.value),
                  series: ids(batchSeries.value),
                  chars: ids(batchChars.value),
@@ -8961,6 +8985,11 @@
           batchPreviewLoading.value = false;
         }
       }
+      // v0.83.0：切主题模式后旧预览立即作废，弹窗开着就重算，避免「预览 A / 实跑 B」
+      Vue.watch(batchThemeMode, function () {
+        batchOverrides.value = {};
+        if (batchOpen.value && batchPreview.value) { doBatchPreview(); }
+      });
       // v0.28.3：预览里给单个角色换一组主题（不写库、不生图）
       async function doBatchReroll(it) {
         var cid = String((it || {}).char_id || "");
@@ -8970,7 +8999,7 @@
         try {
           var res = await apiPost("batch/reroll", {
             char_id: cid, need: it.need, have: it.have, nonce: next,
-            used_themes: it.used_themes || []
+            used_themes: it.used_themes || [], theme_mode: batchThemeMode.value
           });
           var map = Object.assign({}, batchOverrides.value);
           map[cid] = next;
@@ -11133,7 +11162,9 @@
       var galFillTimer = null;
       var galFillOpen = Vue.ref(false);
       var galFillArtist = Vue.ref(false);   // v0.39.1：画师模式按次勾选
+      var galFillMode = Vue.ref("fixed");   // v0.83.0：默认固定 30 套 / 可选旧版
       var galFillRows = Vue.ref([]);      // [{index, theme_id, label}]
+      var galFillUsed = Vue.ref([]);      // 该角色启用中立绘已用的主题（换一个要避开）
       var galFillHave = Vue.ref(0);
       var galFillQuota = Vue.ref(0);
       var galFillLoading = Vue.ref(false);
@@ -11181,11 +11212,12 @@
         try {
           var res = await apiPost("batch/char_preview",
                                   { id: galCharId.value, nonce: galFillNonce.value,
-                                    count: cnt });
+                                    count: cnt, theme_mode: galFillMode.value });
           var rows = (res && res.themes) || [];
           if (res) {
             galFillHave.value = res.have || 0;
             galFillQuota.value = res.quota || 0;
+            galFillUsed.value = res.used_themes || [];
             if (res.quota) { galFillNeed.value = Math.max(0, res.quota - (res.have || 0)); }
           }
           if (rows.length) { galFillRows.value = rows; }
@@ -11199,10 +11231,12 @@
         try {
           // 先按「补齐到配额」预览：拿缺口作为默认张数，也让「已满配额」时能开到 1 张
           var res = await apiPost("batch/char_preview",
-                                  { id: galCharId.value, nonce: 0 });
+                                  { id: galCharId.value, nonce: 0,
+                                    theme_mode: galFillMode.value });
           if (!res) { return; }
           galFillHave.value = res.have || 0;
           galFillQuota.value = res.quota || 0;
+          galFillUsed.value = res.used_themes || [];
           var need = Number(res.need || 0) || Math.max(0, (res.quota || 0) - (res.have || 0));
           galFillNeed.value = need;
           var rows = res.themes || [];
@@ -11219,6 +11253,14 @@
         } catch (e) { /* 已提示 */ }
         finally { galFillLoading.value = false; }
       }
+      // v0.83.0：单张「换一个」的候选池随主题模式切换——固定模式只从 30 套里挑，
+      // 旧版模式仍用原来的内容 + 画风池（fillThemePool 保持原口径不动）
+      var fillThemePoolActive = Vue.computed(function () {
+        if (String(galFillMode.value) !== "fixed") { return fillThemePool.value || []; }
+        return (fixedThemes.value || []).map(function (t) {
+          return { id: String(t.id), label: String(t.label) };
+        });
+      });
       // 张数改动后自动重算预览（防抖 350ms；序列前缀不变，不会把已看的顺序洗乱）
       Vue.watch(galFillCount, function (n) {
         if (!galFillOpen.value || galFillLoading.value) { return; }
@@ -11227,12 +11269,19 @@
           previewFillCount(n);
         }, 350);
       });
+      // v0.83.0：切模式立刻重算预览——否则旧模式的主题序列会被带到新模式
+      Vue.watch(galFillMode, function () {
+        if (!galFillOpen.value || galFillLoading.value) { return; }
+        previewFillCount(Number(galFillCount.value) || 1);
+      });
       function rerollFillRow(i) {
         var rows = galFillRows.value;
         if (!rows || i < 0 || i >= rows.length) return;
-        var pool = fillThemePool.value || [];
+        var pool = fillThemePoolActive.value || [];
         if (!pool.length) return;
         var used = {};
+        // v0.83.0：启用中立绘已经用过的套装不能再抽（停用 / 删除的不在 used 里）
+        (galFillUsed.value || []).forEach(function (id) { used[String(id)] = 1; });
         rows.forEach(function (r, j) { if (j !== i) used[r.theme_id] = 1; });
         var cands = pool.filter(function (o) {
           return !used[o.id] && o.id !== rows[i].theme_id;
@@ -11241,9 +11290,11 @@
           cands = pool.filter(function (o) { return o.id !== rows[i].theme_id; });
         }
         if (!cands.length) return;
-        // 单张换更偏向内容主题（套装/场景）：画风只在内容候选不够时才补
-        var contentOnly = cands.filter(function (o) { return o.id.indexOf("art_") !== 0; });
-        if (contentOnly.length) { cands = contentOnly; }
+        // 旧版单张换更偏向内容主题；固定 30 套本身画风统一，无需再筛
+        if (String(galFillMode.value) !== "fixed") {
+          var contentOnly = cands.filter(function (o) { return o.id.indexOf("art_") !== 0; });
+          if (contentOnly.length) { cands = contentOnly; }
+        }
         var pick = cands[Math.floor(Math.random() * cands.length)];
         rows[i].theme_id = pick.id;
         rows[i].label = pick.label;
@@ -11256,8 +11307,10 @@
         try {
           var res = await apiPost("batch/char_preview",
                                   { id: galCharId.value, nonce: galFillNonce.value,
-                                    count: Number(galFillCount.value) || need });
+                                    count: Number(galFillCount.value) || need,
+                                    theme_mode: galFillMode.value });
           var rows = (res && res.themes) || [];
+          if (res) { galFillUsed.value = res.used_themes || []; }
           if (rows.length) { galFillRows.value = rows; }
         } catch (e) { /* 已提示，保留当前序列 */ }
         finally { galFillLoading.value = false; }
@@ -11271,6 +11324,7 @@
           var res = await apiPost("batch/char_start",
                                   { id: galCharId.value, themes: ids,
                                     count: Number(galFillCount.value) || ids.length,
+                                    theme_mode: galFillMode.value,
                                     artist: !!galFillArtist.value });
           var queued = (res && res.queued) || 0;
           if (!queued) {
@@ -13286,7 +13340,7 @@
         galFillHave: galFillHave, galFillQuota: galFillQuota,
         galFillCount: galFillCount, galFillNeed: galFillNeed,
         galFillLoading: galFillLoading,
-        galFillArtist: galFillArtist,
+        galFillArtist: galFillArtist, galFillMode: galFillMode,
         rerollFillRow: rerollFillRow, rerollFillAll: rerollFillAll,
         doFillStart: doFillStart,
         startGalFill: startGalFill, stopGalFill: stopGalFill,
@@ -13325,7 +13379,8 @@
         refDetailOpen: refDetailOpen, refDetail: refDetail,
         openRefDetail: openRefDetail, refSourceLabel: refSourceLabel,
         // v0.16.0：批量补图队列
-        batchOpen: batchOpen, batchMode: batchMode, batchPacks: batchPacks,
+        batchOpen: batchOpen, batchMode: batchMode,
+        batchThemeMode: batchThemeMode, batchPacks: batchPacks,
         batchSeries: batchSeries, batchSeriesOpts: batchSeriesOpts,
         batchChars: batchChars, batchBtnText: batchBtnText,
         batchPreview: batchPreview, batchPreviewLoading: batchPreviewLoading,

@@ -29,11 +29,12 @@ except Exception:  # pragma: no cover - 本地平铺调试
     logger = logging.getLogger("moe_waifu")
 
 try:  # 双形态导入（包内正常加载 / 平铺调试）
-    from . import draw, pool, prompt_gen
+    from . import draw, pool, prompt_gen, fixed_themes
 except ImportError:  # pragma: no cover
     import draw  # type: ignore
     import pool  # type: ignore
     import prompt_gen  # type: ignore
+    import fixed_themes  # type: ignore
 
 
 # ---------- 纯函数（可独立测试） ----------
@@ -140,6 +141,50 @@ def theme_plan(char_id: str, salt: str, n: int, have: int = 0,
     return out[:n]
 
 
+def fixed_theme_plan(char_id: str, salt: str, n: int, have: int = 0,
+                     date: str = "", used: list | None = None,
+                     art_every: int = 5) -> list:
+    """v0.83.0：从 30 套固定主题里按角色随机抽，不重复。
+
+    ``used`` 只该含**启用中**立绘的主题（调用方用 list_portraits 默认口径），
+    且只有 ``fx_`` 前缀会占用这 30 套；旧版立绘的主题绝不能把池子从 30 缩成
+    25。30 套用完仍有剩余张数时，回退旧版 ``theme_plan`` 生成剩下那些。
+    种子含 char_id / date / have，多角色各自独立；salt 由 char_salt 派生，
+    预览里「换一个」与实跑走同一个 nonce 才不会预览 ≠ 实出。
+    """
+    n = max(0, int(n or 0))
+    if n <= 0:
+        return []
+    used_set = {str(x).strip() for x in (used or []) if str(x).strip()}
+    pool = [t for t in fixed_themes.ids() if t not in used_set]
+    base = f"{salt}|fixed|{char_id}|{date}|{int(have or 0)}"
+    for i in range(len(pool) - 1, 0, -1):
+        raw = f"{base}|{i}".encode("utf-8")
+        j = int.from_bytes(hashlib.sha256(raw).digest()[:8], "big") % (i + 1)
+        pool[i], pool[j] = pool[j], pool[i]
+    out = pool[:n]
+    if len(out) < n:
+        # 固定套装耗尽：剩余张数交给旧版随机模板池（仍避开该角色已用主题）
+        out += theme_plan(char_id, salt, n - len(out), have=have, date=date,
+                          used=used, art_every=art_every)
+    return out[:n]
+
+
+def plan_themes(char_id: str, salt: str, n: int, have: int = 0,
+                date: str = "", used: list | None = None,
+                art_every: int = 5, mode: str = "legacy") -> list:
+    """批量主题计划统一入口：fixed（默认新版）/ legacy（旧随机池）。
+
+    纯函数层保留 ``mode="legacy"`` 默认值，老测试与老调用方行为不变；WebUI
+    侧统一传 ``_theme_mode(body)`` 的结果（默认 fixed）。
+    """
+    if str(mode or "").strip().lower() in ("fixed", "new", "新版", "固定"):
+        return fixed_theme_plan(char_id, salt, n, have=have, date=date,
+                                used=used, art_every=art_every)
+    return theme_plan(char_id, salt, n, have=have, date=date,
+                      used=used, art_every=art_every)
+
+
 def pick_candidates(entries: list, have_count_fn, quota: int,
                     require_ref: bool, has_ref_fn) -> list:
     """按前提筛选补图对象：立绘数不足配额（缺几张补几张，至多 quota - have 张），
@@ -187,7 +232,8 @@ def build_char_tasks(entry: dict, themes: list, have: int = 0) -> list:
 
 
 def build_tasks(cands: list, salt: str, date: str = "",
-                overrides: dict | None = None, art_every: int = 5) -> list:
+                overrides: dict | None = None, art_every: int = 5,
+                mode: str = "legacy") -> list:
     """候选 → 具体任务：每角色展开成逐张任务并附主题 id（theme_plan 决定）。
 
     v0.22.4：have / date / used_themes 一并交给 theme_plan；预览与实际启动
@@ -200,10 +246,10 @@ def build_tasks(cands: list, salt: str, date: str = "",
     for c in cands or []:
         entry = c.get("entry") or {}
         cid = str(entry.get("id") or "")
-        themes = theme_plan(
+        themes = plan_themes(
             cid, char_salt(salt, cid, ov.get(cid, 0)), int(c.get("need") or 0),
             have=int(c.get("have") or 0), date=date,
-            used=c.get("used_themes") or [], art_every=art_every)
+            used=c.get("used_themes") or [], art_every=art_every, mode=mode)
         for i, theme_id in enumerate(themes):
             tasks.append({"char_id": entry.get("id") or "", "index": i,
                           "theme_id": theme_id,

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import batch_fill  # noqa: E402
+import fixed_themes  # noqa: E402
 import prompt_gen  # noqa: E402
 import webui_api  # noqa: E402
 
@@ -90,13 +91,29 @@ check("覆盖只作用于指定角色",
 for nonce in (1, 2, 3):
     d = asyncio.run(_call(webui_api.h_batch_reroll, P(),
                           {"char_id": "ganyu", "need": 3, "have": 0,
-                           "nonce": nonce, "used_themes": []}))["data"]
+                           "nonce": nonce, "used_themes": [],
+                           "theme_mode": "legacy"}))["data"]
     real = [t["theme_id"] for t in batch_fill.build_tasks(
         _cands("ganyu"), _salt, date=DATE, overrides={"ganyu": nonce})]
-    check(f"nonce={nonce} 预览与实跑一致",
+    check(f"nonce={nonce} 预览与实跑一致（旧版模式）",
           d["themes"] == [_labels[t] for t in real], str(d))
     check(f"nonce={nonce} 回传 themes_text",
           d["themes_text"] == " / ".join(d["themes"]), d["themes_text"])
+
+# v0.83.0：固定主题模式同样要预览 = 实跑（默认模式，显式传 fixed 更稳）
+_all_labels = dict(_labels)
+_all_labels.update(fixed_themes.labels())
+for nonce in (1, 2):
+    d = asyncio.run(_call(webui_api.h_batch_reroll, P(),
+                          {"char_id": "ganyu", "need": 3, "have": 0,
+                           "nonce": nonce, "used_themes": [],
+                           "theme_mode": "fixed"}))["data"]
+    real = [t["theme_id"] for t in batch_fill.build_tasks(
+        _cands("ganyu"), _salt, date=DATE, overrides={"ganyu": nonce},
+        mode="fixed")]
+    check(f"nonce={nonce} 预览与实跑一致（固定 30 套）",
+          d["mode"] == "fixed" and d["themes"] == [_all_labels[t] for t in real],
+          str(d))
 
 # ④ 参数校验
 check("缺 char_id 被拒",

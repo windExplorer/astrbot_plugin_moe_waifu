@@ -30,6 +30,11 @@ except Exception:  # pragma: no cover - 本地平铺调试
 
     logger = logging.getLogger("moe_waifu")
 
+try:  # v0.83.0：30 套固定主题独立成模块，不混进随机池 / 手动下拉
+    from . import fixed_themes
+except ImportError:  # pragma: no cover - 平铺调试
+    import fixed_themes  # type: ignore
+
 # ---------- 变化维度池 ----------
 # 每项 {"w": 权重, "zh": 中文短语（编辑指令用）, "en": 英文 tag（文生图用）}
 # zh 为空 = 无需提及该项；en 为空 = 文生图不追加 tag。
@@ -1478,6 +1483,10 @@ def get_theme(theme_id: str) -> dict | None:
     tid = str(theme_id or "").strip()
     if not tid or tid == "random":
         return None
+    # v0.83.0：fx_ 固定主题只在批量生成里按角色抽，不进 all_themes() 的
+    # 手动下拉 / 随机池，但提示词构建必须能按 id 取到它。
+    if tid.startswith("fx_"):
+        return fixed_themes.get(tid)
     return next((t for t in all_themes() if t["id"] == tid), None)
 
 

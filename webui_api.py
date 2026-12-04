@@ -38,13 +38,14 @@ except Exception:  # pragma: no cover
     request = None  # type: ignore
 
 try:  # 双形态导入（包内正常加载 / 平铺调试）
-    from . import pool, draw, prompt_gen, batch_fill, avatars
+    from . import pool, draw, prompt_gen, batch_fill, avatars, fixed_themes
 except ImportError:  # pragma: no cover
     import pool  # type: ignore
     import draw  # type: ignore
     import prompt_gen  # type: ignore
     import batch_fill  # type: ignore
     import avatars  # type: ignore
+    import fixed_themes  # type: ignore
 
 ROUTE_PREFIX = "/astrbot_plugin_moe_waifu"
 PLUGIN_NAME = "astrbot_plugin_moe_waifu"
@@ -3159,8 +3160,11 @@ async def h_presets_set(plugin) -> dict:
 
 async def h_themes(plugin) -> dict:
     # v0.43.0：下拉走合并后的主题（自定义可用、被停用的内置不再出现）
+    # v0.83.0：固定 30 套单列返回，不混进手动下拉 / 随机池
     return ok({"themes": [{"id": t["id"], "label": t["label"]}
-                          for t in prompt_gen.all_themes()]})
+                          for t in prompt_gen.all_themes()],
+               "fixed_themes": [{"id": t["id"], "label": t["label"]}
+                                for t in fixed_themes.THEMES]})
 
 
 async def h_prompt_preview(plugin) -> dict:
@@ -3780,21 +3784,35 @@ def _batch_art_every(plugin) -> int:
         return 5
 
 
+def _theme_mode(body) -> str:
+    """批量主题模式（v0.83.0）：默认 fixed 新版 30 套，可选 legacy 旧版随机。"""
+    m = str((body or {}).get("theme_mode") or "fixed").strip().lower()
+    return "legacy" if m in ("legacy", "old", "旧版") else "fixed"
+
+
+def _theme_labels() -> dict:
+    """旧版 + 固定主题的名字表（固定主题不进手动下拉，但预览要显示名字）。"""
+    labels = {str(t["id"]): str(t["label"]) for t in prompt_gen.all_themes()}
+    labels.update(fixed_themes.labels())
+    return labels
+
+
 async def h_batch_preview(plugin) -> dict:
     """dry-run：返回将补图的角色清单（含每张将套用的主题序列）与跳过名单。"""
     body = await _body()
     cands, skipped, quota, require_ref = _batch_candidates(plugin, body)
     salt = str(plugin._cfg("salt", "moe-waifu"))
     date = plugin._today()
-    labels = {t["id"]: t["label"] for t in prompt_gen.all_themes()}
+    mode = _theme_mode(body)
+    labels = _theme_labels()
     art_every = _batch_art_every(plugin)
     items = []
     for c in cands:
         e = c["entry"]
-        themes = batch_fill.theme_plan(
+        themes = batch_fill.plan_themes(
             str(e.get("id") or ""), salt, c["need"],
             have=c["have"], date=date, used=c.get("used_themes") or [],
-            art_every=art_every)
+            art_every=art_every, mode=mode)
         labels_list = [labels.get(t, t) for t in themes]
         items.append({
             "char_id": e.get("id"), "name": e.get("name"),
@@ -3814,7 +3832,7 @@ async def h_batch_preview(plugin) -> dict:
                              for s in skipped)
     return ok({"items": items, "total": sum(c["need"] for c in cands),
                "skipped": skipped, "skipped_text": skipped_text,
-               "quota": quota, "require_ref": require_ref})
+               "quota": quota, "require_ref": require_ref, "mode": mode})
 
 
 async def h_batch_reroll(plugin) -> dict:
@@ -3831,15 +3849,16 @@ async def h_batch_reroll(plugin) -> dict:
     salt = str(plugin._cfg("salt", "moe-waifu"))
     nonce = int(body.get("nonce") or 0)
     used = [str(x) for x in (body.get("used_themes") or []) if str(x).strip()]
-    themes = batch_fill.theme_plan(
+    mode = _theme_mode(body)
+    themes = batch_fill.plan_themes(
         cid, batch_fill.char_salt(salt, cid, nonce),
         int(body.get("need") or 0), have=int(body.get("have") or 0),
         date=plugin._today(), used=used,
-        art_every=_batch_art_every(plugin))
-    labels = {t["id"]: t["label"] for t in prompt_gen.all_themes()}
+        art_every=_batch_art_every(plugin), mode=mode)
+    labels = _theme_labels()
     labels_list = [labels.get(t, t) for t in themes]
-    return ok({"char_id": cid, "nonce": nonce, "themes": labels_list,
-               "themes_text": " / ".join(labels_list)})
+    return ok({"char_id": cid, "nonce": nonce, "mode": mode,
+               "themes": labels_list, "themes_text": " / ".join(labels_list)})
 
 
 async def h_batch_start(plugin) -> dict:
@@ -3853,9 +3872,10 @@ async def h_batch_start(plugin) -> dict:
     salt = str(plugin._cfg("salt", "moe-waifu"))
     # v0.28.3：预览里「换一个」过的角色，启动时按同一个 nonce 派生盐
     overrides = body.get("overrides") if isinstance(body.get("overrides"), dict) else {}
+    mode = _theme_mode(body)
     tasks = batch_fill.build_tasks(cands, salt, date=plugin._today(),
                                    overrides=overrides,
-                                   art_every=_batch_art_every(plugin))
+                                   art_every=_batch_art_every(plugin), mode=mode)
     runner = _batch_runner(plugin)
     # v0.39.1：画师模式按次勾选（弹窗复选框）——LLM 整体创作，题材作灵感
     artist = bool(body.get("artist"))
@@ -3863,7 +3883,7 @@ async def h_batch_start(plugin) -> dict:
     if n < 0:
         return err("批量补图正在运行中，请先停止或等待完成")
     logger.info(f"[{PLUGIN_NAME}] 批量补图启动：{len(cands)} 角色 / {n} 张"
-                f"（require_ref={require_ref}, 跳过 {len(skipped)}"
+                f"（require_ref={require_ref}, 主题模式={mode}, 跳过 {len(skipped)}"
                 f"{', 画师出词' if artist else ''}）")
     return ok({"queued": n, "chars": len(cands), "skipped": len(skipped)})
 
@@ -3964,14 +3984,15 @@ async def h_batch_char_preview(plugin) -> dict:
     # 「内容 + 画风」的整个主题池里等权乱抽，26 个画风 vs 11 个内容主题，
     # 于是重随机后满屏画风，绕过了 batch_art_every。
     nonce = int(body.get("nonce") or 0)
-    themes = batch_fill.theme_plan(
+    mode = _theme_mode(body)
+    themes = batch_fill.plan_themes(
         cid, batch_fill.char_salt(str(plugin._cfg("salt", "moe-waifu")), cid, nonce),
         need, have=have, date=plugin._today(), used=used,
-        art_every=_batch_art_every(plugin))
-    labels = {str(t.get("id") or ""): str(t.get("label") or "")
-              for t in prompt_gen.all_themes()}
+        art_every=_batch_art_every(plugin), mode=mode)
+    labels = _theme_labels()
     return ok({
         "queued": len(themes), "have": have, "quota": quota, "need": need,
+        "mode": mode, "used_themes": list(used),
         "themes": [{"index": i, "theme_id": tid,
                     "label": labels.get(tid, tid)}
                    for i, tid in enumerate(themes)],
@@ -4011,7 +4032,8 @@ async def h_batch_char_start(plugin) -> dict:
     if themes_in is not None:
         if not isinstance(themes_in, list) or len(themes_in) != need:
             return err(f"主题序列与需补张数不符（应为 {need} 张），请重新预览")
-        valid = set(batch_fill.content_theme_ids())
+        # v0.83.0：预览里单张「换一个」可能换成固定主题，两套 id 都放行
+        valid = set(batch_fill.content_theme_ids()) | set(fixed_themes.ids())
         themes = []
         for x in themes_in:
             t = str(x or "").strip()
@@ -4019,10 +4041,10 @@ async def h_batch_char_start(plugin) -> dict:
                 return err(f"主题不合法或不允许轮换：{t or '（空）'}")
             themes.append(t)
     else:
-        themes = batch_fill.theme_plan(
+        themes = batch_fill.plan_themes(
             cid, batch_fill.char_salt(str(plugin._cfg("salt", "moe-waifu")), cid),
             need, have=have, date=plugin._today(), used=used,
-            art_every=_batch_art_every(plugin))
+            art_every=_batch_art_every(plugin), mode=_theme_mode(body))
     tasks = batch_fill.build_char_tasks(entry, themes, have=have)
     runner = _batch_runner(plugin)
     # v0.39.1：画师模式按次勾选（补齐配额弹窗复选框）
