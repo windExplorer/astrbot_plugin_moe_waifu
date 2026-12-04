@@ -2804,7 +2804,7 @@ async def build_generation_prompt(context, cfg: dict, entry: dict,
     同口径，随机不再产出「摘掉帽子」类违背人设的指令。
     """
     theme, _theme_rec = resolve_theme(theme_id, seed_int)
-    # v0.84.0：40 套细化主题里的 lighting / props / camera / detail 是自由文本，
+    # v0.84.1：50 套细化主题里的 lighting / props / camera / detail 是自由文本，
     # 不属于维度池子串命中机制；并入 custom 走本地拼装与 LLM meta 两条路。
     _fixed_detail = fixed_themes.detail_text(theme) if theme else ""
     if _fixed_detail:

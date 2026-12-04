@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""v0.84.0 细化版 40 套主题自检（可直接运行，退出码即结论）。
+"""v0.84.1 细化版 50 套主题自检（可直接运行，退出码即结论）。
 
-守卫点：JSON 真源 40 套 / 字段齐全 / detail_kw 自由文本可拼；fx_ 不进手动下拉
+守卫点：JSON 真源 50 套 / 字段齐全 / detail_kw 自由文本可拼；fx_ 不进手动下拉
 与旧随机池；按角色随机不重复、已用套装避开（旧版主题的立绘不算占用）、
-40 套耗尽回退旧版；预览 nonce 与实跑同盐；停用立绘不占套装（真库）。
+50 套耗尽回退旧版；预览 nonce 与实跑同盐；停用立绘不占套装（真库）。
 """
 import sys
 import tempfile
@@ -30,17 +30,17 @@ def check(name, cond, detail=""):
 
 def main():
     ids = ft.ids()
-    check("固定主题恰好 40 套且 id 唯一",
-          len(ids) == 40 and len(set(ids)) == 40
+    check("固定主题恰好 50 套且 id 唯一",
+          len(ids) == 50 and len(set(ids)) == 50
           and all(i.startswith("fx_") for i in ids))
     check("固定主题标签唯一",
-          len({t["label"] for t in ft.THEMES}) == 40)
+          len({t["label"] for t in ft.THEMES}) == 50)
 
     # 细化版：JSON 里应有八类关键词 + 评级 / 风格族；长描述走自由文本通道
     keys = ("outfit_kw", "bg_kw", "pose_kw", "expression_kw", "lighting_kw",
             "props_kw", "camera_kw", "artstyle_kw", "detail_kw")
     miss = [f"{t['id']}.{k}" for t in ft.THEMES for k in keys if not (t.get(k) or [])]
-    check("40 套主题的九类关键词齐全", not miss, str(miss[:6]))
+    check("50 套主题的九类关键词齐全", not miss, str(miss[:6]))
     check("评级 / 风格族字段齐全",
           all(t.get("portrait_fit") in ("S", "A", "B", "C")
               and str(t.get("style_family") or "") for t in ft.THEMES))
@@ -79,22 +79,22 @@ def main():
 
     used10 = ids[:10]
     p10 = bf.plan_themes("c1", "salt", 10, used=used10, mode="fixed")
-    check("已用 10 套 → 从剩余 30 套里抽，不重复",
+    check("已用 10 套 → 从剩余 40 套里抽，不重复",
           len(p10) == 10 and not set(p10) & set(used10) and len(set(p10)) == 10)
 
-    # 关键口径：旧版生成的立绘主题不能把 40 套池子缩成 35 套
+    # 关键口径：旧版生成的立绘主题不能把 50 套池子缩成 45 套
     legacy_used = [t for t in pg.content_theme_ids()[:5]]
     p_legacy = bf.plan_themes("c1", "salt", 5, used=legacy_used, mode="fixed")
-    check("旧版主题不算占用固定套装（5 张仍从 40 套里抽）",
+    check("旧版主题不算占用固定套装（5 张仍从 50 套里抽）",
           len(p_legacy) == 5 and all(i in ids for i in p_legacy)
           and not set(p_legacy) & set(legacy_used))
 
-    p45 = bf.plan_themes("c1", "salt", 45, mode="fixed")
-    check("40 套用尽后剩余张数回退旧版随机模板",
-          len(p45) == 45 and len(set(p45[:40])) == 40
-          and set(p45[:40]) == set(ids)
-          and all(i not in ids for i in p45[40:])
-          and len(set(p45[40:])) == 5)
+    p55 = bf.plan_themes("c1", "salt", 55, mode="fixed")
+    check("50 套用尽后剩余张数回退旧版随机模板",
+          len(p55) == 55 and len(set(p55[:50])) == 50
+          and set(p55[:50]) == set(ids)
+          and all(i not in ids for i in p55[50:])
+          and len(set(p55[50:])) == 5)
 
     check("legacy 模式仍是旧池、不含 fx_",
           all(i in pg.content_theme_ids() for i in

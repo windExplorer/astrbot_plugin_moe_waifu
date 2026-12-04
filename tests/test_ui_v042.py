@@ -623,7 +623,7 @@ check("张数改造不破坏预览=实出（char_start 仍按 themes 原样下�
       "count: Number(galFillCount.value)" in PAGE
       and "themes: ids" in PAGE)
 
-# ---------- ㉑ v0.83.0 / v0.84.0：40 套细化主题（默认新版 / 可选旧版） ----------
+# ---------- ㉑ v0.83.0 / v0.84.1：50 套细化主题（默认新版 / 可选旧版） ----------
 check("两个批量弹窗都有主题模式切换且默认新版",
       'var batchThemeMode = Vue.ref("fixed")' in PAGE
       and 'var galFillMode = Vue.ref("fixed")' in PAGE
@@ -645,13 +645,13 @@ check("后端默认固定模式、标签与模式出口齐备",
 check("停用立绘不占套装：已用主题走启用中立绘列表",
       'rows = plugin._store.list_portraits(cid)' in API
       and "plan_themes(" in API and "fixed_theme_plan(" in BF)
-check("40 套细化主题 JSON 是唯一真源且已接入提示词（v0.84.0）",
+check("50 套细化主题 JSON 是唯一真源且已接入提示词（v0.84.1）",
       (ROOT / "fixed_themes.json").exists()
       and 'with_name("fixed_themes.json")' in FT
       and "def detail_text(" in FT
       and "fixed_themes.detail_text(theme)" in PG
       and '"fixed_themes.json",' in (ROOT / "build_zip.ps1").read_text(encoding="utf-8")
-      and "固定主题（40 套）" in PAGE)
+      and "固定主题（50 套）" in PAGE)
 
 # ---------- ㉒ v0.83.1：模板新调的辅助函数必须暴露，漏一个整页只剩静态标题 ----------
 check("模板调用的显示名 / 资料函数已暴露给 Vue",

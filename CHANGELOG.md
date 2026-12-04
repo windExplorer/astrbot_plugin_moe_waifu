@@ -2,6 +2,27 @@
 
 > 倒序（最新在上）。版本唯一来源为 `metadata.yaml` 的 `version`，条目号与其严格一致。
 
+## v0.84.1 (2026-12-05)
+
+**固定主题库从 40 套扩到 50 套（用户更新版），并把 5 套低评级「画风向」主题换成 S/A 级日系场景。**
+
+- **需求（用户）**：提供更新后的 `fixed_themes.json`（源自 sticker-studio 的 `fixed_themes.json`，
+  `version: 0.96.0-portrait-detailed`），要求复制过来替换插件内的 40 套主题库。
+- **内容变更**：新增 `fx_41`~`fx_50`（樱花通学路 / 晨光窗边抱猫 / 江桥晚风耳机 /
+  雨后植物园透明伞 / 夏夜便利店关东煮 / 云海谪仙 / 月宫桂影 / 碧海沙滩比基尼 /
+  泳池边汽水 / 海岛度假泳衣）；
+  `fx_32 / fx_33 / fx_37 / fx_38 / fx_40` 由蒸汽波、极简线描、浮世绘、美漫网点、扁平矢量
+  （C/B 级、风格化插画系）改成日系插画的祭典 / 图书馆 / 雨天车站 / 便利店 / 樱花朗读
+  （`portrait_fit` 升到 S/A），立绘主体更清晰。顶层 `portrait_style_library` 与
+  `detail_prompt_guide` 沿用新文件。
+- **改动**：直接以用户文件替换 `fixed_themes.json`（JSON 仍是唯一真源，`fixed_themes.py`
+  只读不写）。插件里所有「40 套」文案 / 注释同步到 50：批量弹窗两个「固定主题（50 套）」
+  单选钮与提示语、`fixed_themes.py` / `prompt_gen.py` / `batch_fill.py` 注释、`docs/设计说明.md`。
+- **守卫**：`test_fixed_themes.py` 把「恰好 40 套」「九类关键词齐全」「40 套用尽回退」改为
+  50 套口径，耗尽测试从 45 张改 55 张（前 50 固定 + 后 5 旧版兜底）；`test_batch_reroll.py`
+  与 `test_ui_v042.py` 的文案守卫同步。`test_fixed_themes.py`、`test_batch_reroll.py`、
+  `test_theme_options.py` 全过。
+
 ## v0.84.0 (2026-12-04)
 
 **固定主题库整体升级为用户细化版 40 套：旧 30 套彻底废弃，JSON 成为唯一真源。**

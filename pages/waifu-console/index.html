@@ -4419,16 +4419,16 @@
                       filterable placeholder="留空 = 全部角色"></n-select>
             <span v-else class="bind-tip" style="margin-top: 0;">全部角色 · 无需再筛选</span>
           </div>
-          <!-- v0.83.0：默认新版固定 40 套；旧版随机保留为可选项 -->
+          <!-- v0.83.0：默认新版固定 50 套；旧版随机保留为可选项 -->
           <n-radio-group v-model:value="batchThemeMode" size="small">
-            <n-radio-button value="fixed">固定主题（40 套）</n-radio-button>
+            <n-radio-button value="fixed">固定主题（50 套）</n-radio-button>
             <n-radio-button value="legacy">旧版随机</n-radio-button>
           </n-radio-group>
           <n-button size="small" type="primary" secondary :loading="batchPreviewLoading"
                     :disabled="batchRunning" @click="doBatchPreview">预览</n-button>
         </div>
         <div class="bind-tip" style="margin-top: 0;">
-          新版按角色从未用过的固定套装里随机抽，40 套用尽才回退旧版随机模板；预览可逐角色「换一个」。
+          新版按角色从未用过的固定套装里随机抽，50 套用尽才回退旧版随机模板；预览可逐角色「换一个」。
         </div>
         <div v-if="batchPreview" class="bind-tip" style="margin-top: 0;">
           将补 {{ batchPreview.items.length }} 个角色 / {{ batchPreview.total }} 张<span
@@ -4750,16 +4750,16 @@
           <n-button size="tiny" secondary :disabled="batchRunning || galFillNeed <= 0"
                     @click="galFillCount = Math.max(1, galFillNeed)">按配额缺口</n-button>
         </div>
-        <!-- v0.83.0：默认固定 40 套（每角色独立随机、不重复），可切回旧版随机 -->
+        <!-- v0.83.0：默认固定 50 套（每角色独立随机、不重复），可切回旧版随机 -->
         <div class="fill-count-row">
           <span class="fill-count-lab">主题模式</span>
           <n-radio-group v-model:value="galFillMode" size="small">
-            <n-radio-button value="fixed">固定主题（40 套）</n-radio-button>
+            <n-radio-button value="fixed">固定主题（50 套）</n-radio-button>
             <n-radio-button value="legacy">旧版随机</n-radio-button>
           </n-radio-group>
         </div>
         <div class="bind-tip" style="margin-top: 0;">
-          新版从该角色未用过的固定套装里随机抽，40 套用尽才回退旧版；停用 / 删除的立绘不占套装。
+          新版从该角色未用过的固定套装里随机抽，50 套用尽才回退旧版；停用 / 删除的立绘不占套装。
           本次将生成 {{ galFillRows.length }} 张立绘，可单张「换一个」或整体重随机——实跑按确认的序列出图。
         </div>
         <div class="stack" v-if="galFillRows.length > 0"
@@ -7689,7 +7689,7 @@
       var tryStyle = Vue.ref("");
       var tryPromptLoading = Vue.ref(false);
       var themes = Vue.ref([]);
-      // v0.83.0：40 套固定主题单列——只给批量弹窗用，不进手动主题下拉
+      // v0.83.0：50 套固定主题单列——只给批量弹窗用，不进手动主题下拉
       var fixedThemes = Vue.ref([]);
       // v0.41.0：主题下拉按类别排序——完整场景（scene_，整套构图手动选用）
       // 放最前，普通选项（随机 + 内容主题）随后，立绘模板与画风放最后。
@@ -8917,7 +8917,7 @@
       // ---- 批量补图队列（v0.16.0）：范围筛选 → dry-run 预览 → 启动/停止/进度轮询 ----
       var batchOpen = Vue.ref(false);
       var batchMode = Vue.ref("all");
-      // v0.83.0：批量主题模式默认新版固定 40 套，可选旧版随机池
+      // v0.83.0：批量主题模式默认新版固定 50 套，可选旧版随机池
       var batchThemeMode = Vue.ref("fixed");
       var batchPacks = Vue.ref([]);
       var batchSeries = Vue.ref([]);
@@ -8967,7 +8967,7 @@
           return (arr || []).filter(function (v) { return !!String(v || "").trim(); });
         }
         return { mode: batchMode.value,
-                 // v0.83.0：主题模式默认固定 40 套，可选旧版随机池
+                 // v0.83.0：主题模式默认固定 50 套，可选旧版随机池
                  theme_mode: batchThemeMode.value,
                  packs: ids(batchPacks.value),
                  series: ids(batchSeries.value),
@@ -11169,7 +11169,7 @@
       var galFillTimer = null;
       var galFillOpen = Vue.ref(false);
       var galFillArtist = Vue.ref(false);   // v0.39.1：画师模式按次勾选
-      var galFillMode = Vue.ref("fixed");   // v0.83.0：默认固定 40 套 / 可选旧版
+      var galFillMode = Vue.ref("fixed");   // v0.83.0：默认固定 50 套 / 可选旧版
       var galFillRows = Vue.ref([]);      // [{index, theme_id, label}]
       var galFillUsed = Vue.ref([]);      // 该角色启用中立绘已用的主题（换一个要避开）
       var galFillHave = Vue.ref(0);
@@ -11260,7 +11260,7 @@
         } catch (e) { /* 已提示 */ }
         finally { galFillLoading.value = false; }
       }
-      // v0.83.0：单张「换一个」的候选池随主题模式切换——固定模式只从 40 套里挑，
+      // v0.83.0：单张「换一个」的候选池随主题模式切换——固定模式只从 50 套里挑，
       // 旧版模式仍用原来的内容 + 画风池（fillThemePool 保持原口径不动）
       var fillThemePoolActive = Vue.computed(function () {
         if (String(galFillMode.value) !== "fixed") { return fillThemePool.value || []; }
@@ -11297,7 +11297,7 @@
           cands = pool.filter(function (o) { return o.id !== rows[i].theme_id; });
         }
         if (!cands.length) return;
-        // 旧版单张换更偏向内容主题；固定 40 套本身画风统一，无需再筛
+        // 旧版单张换更偏向内容主题；固定 50 套本身画风统一，无需再筛
         if (String(galFillMode.value) !== "fixed") {
           var contentOnly = cands.filter(function (o) { return o.id.indexOf("art_") !== 0; });
           if (contentOnly.length) { cands = contentOnly; }

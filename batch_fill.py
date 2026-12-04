@@ -144,11 +144,11 @@ def theme_plan(char_id: str, salt: str, n: int, have: int = 0,
 def fixed_theme_plan(char_id: str, salt: str, n: int, have: int = 0,
                      date: str = "", used: list | None = None,
                      art_every: int = 5) -> list:
-    """v0.83.0：从 30 套固定主题里按角色随机抽，不重复。
+    """v0.83.0 起：从固定主题池（v0.84.1 起 50 套）里按角色随机抽，不重复。
 
     ``used`` 只该含**启用中**立绘的主题（调用方用 list_portraits 默认口径），
-    且只有 ``fx_`` 前缀会占用这 30 套；旧版立绘的主题绝不能把池子从 30 缩成
-    25。30 套用完仍有剩余张数时，回退旧版 ``theme_plan`` 生成剩下那些。
+    且只有 ``fx_`` 前缀会占用这 50 套；旧版立绘的主题绝不能把池子从 50 缩成
+    45。50 套用完仍有剩余张数时，回退旧版 ``theme_plan`` 生成剩下那些。
     种子含 char_id / date / have，多角色各自独立；salt 由 char_salt 派生，
     预览里「换一个」与实跑走同一个 nonce 才不会预览 ≠ 实出。
     """
