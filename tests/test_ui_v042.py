@@ -660,6 +660,13 @@ check("未命名的图片不展示任何名字（v0.83.3）",
       and 'grName(r, "未命名参考图")' not in PAGE
       and "r.file_name) parts.push" not in PAGE)
 
+# ---------- ㉓ v0.83.4：生成源整卡可点选，封面点击禁止冒泡去看大图 ----------
+check("生成源整卡点击选中，封面单独看大图",
+      '@click="selectGenSource(g)"' in PAGE
+      and '@click.stop="selectGenSource(g)"' not in PAGE
+      and '@click.stop="openViewer(g.path, genSourceLabel(g))"' in PAGE
+      and ".gen-strip .gal-item { flex: 0 0 84px; cursor: pointer; }" in PAGE)
+
 if FAILURES:
     print(f"test_ui_v042: {len(FAILURES)} FAILED")
     sys.exit(1)

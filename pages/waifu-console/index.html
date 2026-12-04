@@ -315,7 +315,7 @@
   /* 角色详情头（v0.6.0） */
   .detail-name { font-size: 17px; font-weight: 700; }
   .gen-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
-  .gen-strip .gal-item { flex: 0 0 84px; }
+  .gen-strip .gal-item { flex: 0 0 84px; cursor: pointer; }  /* v0.83.4：整卡可选，封面单独看大图 */
   /* v0.15.0：生成源缩略改正方形裁切（偏上保脸）；选中交互在下方文字条上 */
   .gen-strip .gal-item img { aspect-ratio: 1 / 1; object-fit: cover; object-position: 50% 12%; }
   .gen-sel { cursor: pointer; }
@@ -2213,14 +2213,14 @@
                   <div class="gen-strip" v-if="genSources.length > 0">
                     <div v-for="g in genSources" :key="g.kind + ':' + g.path"
                          class="gal-item" :class="{ 'ref-selected': galRefsSel.indexOf(g.path) >= 0 }"
-                         :title="genSourceLabel(g)">
+                         :title="genSourceLabel(g) + ' · 点卡片选中/取消，点封面看大图'"
+                         @click="selectGenSource(g)">
                       <img v-if="g.thumb" :src="g.thumb" class="clickable-img" alt="生成源"
-                           title="点击查看大图"
+                           title="点击查看大图（不切换选中）"
                            @click.stop="openViewer(g.path, genSourceLabel(g))">
                       <div v-else class="gal-meta">文件丢失</div>
                       <div class="gal-meta gen-sel"
-                           title="点击选中 / 取消（多选顺序 = 图1/图2/图3）"
-                           @click.stop="selectGenSource(g)">
+                           title="点击选中 / 取消（多选顺序 = 图1/图2/图3）">
                         {{ galRefsSel.indexOf(g.path) >= 0
                            ? "已选 #" + (galRefsSel.indexOf(g.path) + 1)
                            : genSourceLabel(g) }}
