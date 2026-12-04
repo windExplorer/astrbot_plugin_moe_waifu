@@ -2473,8 +2473,8 @@
                                         ? '再点一次确认停用' : '停用（软删除：不参与生成，文件与绑定保留，可随时恢复）'"
                                   @click.stop="disableGalRef(r)"></w-icon-btn>
                     </div>
-                    <div class="gal-meta">
-                      {{ r.display_name ? r.display_name + ' · ' : '' }}{{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
+                    <div class="gal-meta" :title="r.path">
+                      {{ grName(r) }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · {{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
                     </div>
                   </div>
                 </n-gi>
@@ -2505,8 +2505,8 @@
                                           ? '再点一次确认彻底删除' : '彻底删除（摘停用绑定 + 文件进回收站）'"
                                     @click.stop="deleteGalRefHard(r)"></w-icon-btn>
                       </div>
-                      <div class="gal-meta">
-                        {{ r.display_name ? r.display_name + ' · ' : '' }}已停用{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
+                      <div class="gal-meta" :title="r.path">
+                        {{ grName(r) }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · 已停用{{ r.meta && r.meta.duration_ms > 0 ? " · 耗时 " + fmtDur(r.meta.duration_ms) : "" }}
                       </div>
                     </div>
                   </n-gi>
@@ -2579,7 +2579,7 @@
                     <img v-if="r.thumb" :src="r.thumb" class="clickable-img" alt="参考图"
                          title="点击查看大图" @click.stop="openViewer(r.path, r.display_name || '参考图')">
                     <div v-else class="gal-meta">文件丢失</div>
-                    <div class="gal-meta">{{ r.display_name ? r.display_name + ' · ' : '' }}{{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}</div>
+                    <div class="gal-meta" :title="r.path">{{ grName(r) }}{{ refInfo(r) ? ' · ' + refInfo(r) : '' }} · {{ galMainRef === r.path ? "主参考" : "备选" }}{{ galDrawRef === r.path ? " · 出卡源" : "" }}</div>
                   </div>
                 </div>
                 <div v-else class="lib-empty">还没有参考图：到「参考图」页签上传，或从立绘转入。</div>
@@ -6349,6 +6349,15 @@
           ? "立绘" + (g.display_no ? " #" + g.display_no : "")
           : "参考图";
         return nm ? nm + " · " + kind : kind;
+      }
+      // v0.83.1：参考图卡片底部把资料摊开——像素尺寸 / 文件大小 / 存储文件名
+      function refInfo(r) {
+        if (!r) return "";
+        var parts = [];
+        if (r.width && r.height) parts.push(r.width + "×" + r.height);
+        if (r.size) parts.push(grSize(r.size));
+        if (r.file_name) parts.push(r.file_name);
+        return parts.join(" · ");
       }
       var globalRefOpts = Vue.computed(function () {
         return (globalRefs.value || []).filter(function (r) { return r.exists !== false; })
@@ -13096,6 +13105,9 @@
         deleteGlobalRef: deleteGlobalRef,
         grDetailOpen: grDetailOpen, grDetail: grDetail, openGrDetail: openGrDetail,
         grSize: grSize, grShape: grShape, grName: grName,
+        // v0.82.1 / v0.83.1：模板新增的显示名 / 资料函数必须暴露，
+        // 否则 Vue 渲染时 _ctx.xxx is not a function，整页只剩静态标题
+        genSourceLabel: genSourceLabel, refInfo: refInfo,
         // v0.72.0：衣柜 / 角色试穿
         wardrobeItems: wardrobeItems, wardrobeLoading: wardrobeLoading,
         wardDeleteArm: wardDeleteArm, wardEditOpen: wardEditOpen,

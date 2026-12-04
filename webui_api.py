@@ -428,7 +428,9 @@ def _attach_image_names(plugin, items: list, path_key: str = "path") -> list:
     keys = {}
     for it in out:
         raw = (it.get(path_key) or it.get("file") or it.get("abs")) if isinstance(it, dict) else ""
-        key = str(raw or "").strip().replace("\\", "/")
+        # v0.83.1：这里必须和 /image/name 写映射时同一套归一。角色 refs 里
+        # 可能存绝对路径，直接拿 raw 当 key 会永远查不到 ✎ 改过的名字。
+        key = _image_rel_key(plugin, _safe_data_file(plugin, str(raw or "")), str(raw or ""))
         if key:
             keys[id(it)] = key
     names = (st.get_image_names(list(keys.values()))
@@ -2521,10 +2523,18 @@ async def h_refs_list(plugin) -> dict:
             if not p:
                 continue
             fp = _safe_data_file(plugin, p)
+            # v0.83.1：底部信息条要显示名字 / 像素尺寸 / 文件大小 / 存储文件名
+            try:
+                size = int(fp.stat().st_size) if fp is not None else 0
+            except OSError:
+                size = 0
+            w, h = _image_dims(fp) if fp is not None else (0, 0)
             # 缩略 420（v0.6.2）：旧值 120 在参考图墙上放大约 2.5 倍，糊到没法看
             items.append({
                 "path": p, "exists": fp is not None,
                 "thumb": _thumb_cached(fp, 420) if fp is not None else None,
+                "size": size, "width": w, "height": h,
+                "file_name": Path(fp).name if fp is not None else Path(p).name,
             })
         return items
 

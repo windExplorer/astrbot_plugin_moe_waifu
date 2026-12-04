@@ -188,6 +188,14 @@ def main():
                   rows[0]["display_name"] == "主参考"
                   and rows[1]["display_name"] == ""
                   and rows[2]["display_name"] == "")
+            # v0.83.1：角色 refs 里存绝对路径时，也要和 ✎ 写映射的 key 归一到同一条
+            fp = Path(td) / "global_refs" / "g_1.png"
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_bytes(b"x")
+            row_abs = [{"path": str(fp).replace("\\", "/")}]
+            api_mod._attach_image_names(_P(), row_abs, "path")
+            check("绝对路径参考图也能取到显示名（v0.83.1）",
+                  row_abs[0]["display_name"] == "主参考", str(row_abs))
             s.set_image_name("global_refs/g_1.png", "")
             check("真库：清空名字删映射", s.get_image_name("global_refs/g_1.png") == "")
             check("真库：删除生效", s.delete_global_ref("global_refs/g_2.png")

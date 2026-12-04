@@ -337,7 +337,7 @@ check("图片列表统一优先显示改名映射",
       'var named = String((r && r.display_name) || "").trim();' in PAGE
       and "r.path || r.file || r.abs" in PAGE
       and "it.display_name ? it.display_name + ' · ' : ''" in PAGE
-      and "r.display_name ? r.display_name + ' · ' : ''" in PAGE)
+      and "grName(r)" in PAGE)  # v0.83.1：参考图卡改走 grName，内部仍优先 display_name
 check("改名保存后立刻同步内存里的列表项",
       "function patchImageDisplayName(path, name)" in PAGE
       and "patchImageDisplayName(res && res.path ? res.path : path" in PAGE)
@@ -643,6 +643,17 @@ check("后端默认固定模式、标签与模式出口齐备",
 check("停用立绘不占套装：已用主题走启用中立绘列表",
       'rows = plugin._store.list_portraits(cid)' in API
       and "plan_themes(" in API and "fixed_theme_plan(" in BF)
+
+# ---------- ㉒ v0.83.1：模板新调的辅助函数必须暴露，漏一个整页只剩静态标题 ----------
+check("模板调用的显示名 / 资料函数已暴露给 Vue",
+      "genSourceLabel: genSourceLabel" in PAGE
+      and "refInfo: refInfo" in PAGE
+      and "grName: grName" in PAGE)
+check("参考图列表补尺寸 / 存储信息且显示名归一到 data 相对路径",
+      '"size": size, "width": w, "height": h' in API
+      and '"file_name": Path(fp).name' in API
+      and "_image_rel_key(plugin, _safe_data_file" in API
+      and "refInfo(r)" in PAGE)
 
 if FAILURES:
     print(f"test_ui_v042: {len(FAILURES)} FAILED")
