@@ -3173,7 +3173,9 @@ async def h_themes(plugin) -> dict:
     # v0.83.0：固定 30 套单列返回，不混进手动下拉 / 随机池
     return ok({"themes": [{"id": t["id"], "label": t["label"]}
                           for t in prompt_gen.all_themes()],
-               "fixed_themes": [{"id": t["id"], "label": t["label"]}
+               "fixed_themes": [{"id": t["id"], "label": t["label"],
+                                 "portrait_fit": t.get("portrait_fit", ""),
+                                 "style_family": t.get("style_family", "")}
                                 for t in fixed_themes.THEMES]})
 
 

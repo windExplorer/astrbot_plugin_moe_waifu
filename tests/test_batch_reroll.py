@@ -111,7 +111,7 @@ for nonce in (1, 2):
     real = [t["theme_id"] for t in batch_fill.build_tasks(
         _cands("ganyu"), _salt, date=DATE, overrides={"ganyu": nonce},
         mode="fixed")]
-    check(f"nonce={nonce} 预览与实跑一致（固定 30 套）",
+    check(f"nonce={nonce} 预览与实跑一致（固定 40 套）",
           d["mode"] == "fixed" and d["themes"] == [_all_labels[t] for t in real],
           str(d))
 

@@ -1588,6 +1588,10 @@ def _pick_dim(dim: str, seed_int: int, theme: dict | None = None,
     items = _pool_for(dim)
     kws = _theme_kws(dim, theme)
     if kws:
+        # v0.84.0：fx_ 细化主题的长描述命中不了维度池，直接作为该维度的
+        # 自定义条目落位（否则等于没约束，随机会跑出与主题矛盾的服装/背景）。
+        if str((theme or {}).get("id") or "").startswith("fx_"):
+            return {"w": 0, "zh": "，".join(kws), "en": ""}
         subset = [it for it in items
                   if any(kw in str(it.get("zh") or "") for kw in kws)]
         if subset:
@@ -1698,7 +1702,9 @@ def pick_variations(seed_int: int, theme: dict | None = None,
     # v0.13.1：服装配色按种子独立抽（款式池已不含颜色），拼到款名前；
     # 空项 = 保留款式本来配色。用户显式指定穿搭时不再叠颜色前缀。
     color = _weighted_pick(OUTFIT_COLORS, _sub(seed_int, "outfit_color", 2 ** 30))
-    _apply_outfit_color(picks, color)
+    # fx_ 主题的穿搭文案自带材质 / 配色，不再叠随机颜色前缀（v0.84.0）
+    if not str((theme or {}).get("id") or "").startswith("fx_"):
+        _apply_outfit_color(picks, color)
     text = str(outfit_override or "").strip().strip("。，,")[:80]
     if text:
         picks["outfit"] = {"w": 0, "zh": text, "en": text}
@@ -2170,7 +2176,7 @@ def _gaze_tag(picks: dict) -> str:
     return "looking at viewer"
 
 
-def build_t2i_prompt(entry: dict, picks: dict) -> str:
+def build_t2i_prompt(entry: dict, picks: dict, custom: str = "") -> str:
     """danbooru 系底模（anima/illustrious/noobai/pony 等）用：tags 拼装 + 变化 tag。
 
     v0.19.0：画风 tag 紧跟质量词（booru 惯例：质量/风格 → 角色 → 其余），
@@ -2202,6 +2208,10 @@ def build_t2i_prompt(entry: dict, picks: dict) -> str:
         segs.append(tags)
     if extra:
         segs.append(", ".join(extra))
+    # v0.84.0：细化主题的自由描述也进 danbooru 兜底（逗号归一，避免断 tag）
+    free = str(custom or "").strip().replace("\n", " ").replace("，", ",").strip(", ")
+    if free:
+        segs.append(free)
     return ", ".join(segs)
 
 
@@ -2770,7 +2780,7 @@ def _t2i_local_of(style: str, entry: dict, picks: dict, custom: str = "") -> tup
         return build_t2i_natural_local(entry, picks, custom), "local"
     if style == "qwen":
         return build_t2i_qwen_local(entry, picks, custom), "local"
-    return build_t2i_prompt(entry, picks), "local"
+    return build_t2i_prompt(entry, picks, custom), "local"
 
 
 async def build_generation_prompt(context, cfg: dict, entry: dict,
@@ -2794,6 +2804,11 @@ async def build_generation_prompt(context, cfg: dict, entry: dict,
     同口径，随机不再产出「摘掉帽子」类违背人设的指令。
     """
     theme, _theme_rec = resolve_theme(theme_id, seed_int)
+    # v0.84.0：40 套细化主题里的 lighting / props / camera / detail 是自由文本，
+    # 不属于维度池子串命中机制；并入 custom 走本地拼装与 LLM meta 两条路。
+    _fixed_detail = fixed_themes.detail_text(theme) if theme else ""
+    if _fixed_detail:
+        custom = ("\n".join([_fixed_detail, str(custom or "")])).strip()
     # v0.31.1：tpl_ 模板主题 = 固定底稿（v0.29.3 口径：模板是固定提示词，不能充满
     # 随机性），**跳过 LLM 通道**——LLM 每次改写措辞是非确定源，实测三视图模板
     # 「有时候」被压缩掉关键约束（并列设定稿强调 / 参考图对齐条款），文生图 qwen

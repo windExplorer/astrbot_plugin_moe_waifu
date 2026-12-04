@@ -72,6 +72,7 @@ $includeList = @(
     "batch_fill.py",
     "webui_api.py",
     "seed_pool.json",
+    "fixed_themes.json",
     "logo.png",
     "fonts",
     "pages",

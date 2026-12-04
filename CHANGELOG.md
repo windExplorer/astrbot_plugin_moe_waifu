@@ -2,6 +2,30 @@
 
 > 倒序（最新在上）。版本唯一来源为 `metadata.yaml` 的 `version`，条目号与其严格一致。
 
+## v0.84.0 (2026-12-04)
+
+**固定主题库整体升级为用户细化版 40 套：旧 30 套彻底废弃，JSON 成为唯一真源。**
+
+- **需求（用户）**：提供「立绘提示词_细化版_40主题.json」，每套把穿搭 / 背景 / 姿势 /
+  表情 / 光线 / 道具 / 镜头 / 画风 / `detail_kw` 都写成带材质、色彩、光型、焦段的
+  长描述，并要求不再保留旧版 30 套短词主题。
+- **根因（接入上的坑）**：旧 `prompt_gen._pick_dim()` 是「主题关键词 → 维度池子串命中」，
+  细化版 439 个关键词只有 5 个能命中，直接照搬等于主题完全没约束；新字段
+  `lighting_kw / props_kw / camera_kw / detail_kw` 原引擎也完全不读。
+- **改动**：
+  - 新文件 `fixed_themes.json`（用户提供的 40 套，UTF-8）随包发布；`fixed_themes.py`
+    改成只加载 JSON + 纯查询 + `detail_text()`，旧 30 套 Python 定义整段删除。
+    改主题直接改 JSON，不再动 Python。
+  - `prompt_gen._pick_dim()` 对 `fx_` 主题直接把长描述作为该维度自定义条目落位，
+    并跳过随机配色前缀，保证主题真的控制服装 / 场景 / 姿势 / 表情 / 画风。
+  - 光线 / 道具 / 镜头 / `detail_kw` 经 `detail_text()` 并入 `custom`，本地编辑指令、
+    Qwen/natural 文生图与 LLM meta 三条路都吃得到；danbooru 兜底把中文逗号归一成 tag 分隔符。
+  - 批量弹窗「固定主题」从 30 套改 40 套；40 套用完才回退旧随机池；`/themes.fixed_themes`
+    额外带回 `portrait_fit` / `style_family`；`build_zip.ps1` 加入 JSON。
+- **守卫**：`test_fixed_themes.py` 全面重写（40 套、九类字段、评级、细化文本落位与
+  真库规则）；`test_ui_v042.py` 加 JSON 真源 / 提示词接入 / 打包清单守卫；
+  相关测试全过。旧的 `docs/fixed_themes_30.json` 导出已删除。
+
 ## v0.83.4 (2026-12-04)
 
 **生成源整张卡片都能点选 / 反选；点封面只查看大图，不再误切换选中。**
