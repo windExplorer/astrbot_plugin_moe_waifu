@@ -64,7 +64,7 @@ galAvatarPickOpen openAvatarPick doAvatarSet avatarClear doAvatarGenerate
 onAvatarPanelFiles galAvBatchOpen galAvBatch startAvatarBatch stopAvatarBatch
 galAvPreviewOpen galAvPreview galAvPreviewLoading openAvatarBatchPreview
 galAvOverwrite setAvOverwrite
-avatarThumbs avatarThumbsLoading
+avatarThumbs avatarThumbsLoading galAvatars setGalAvatar
 galFillBusy galFillLabel startGalFill stopGalFill
 galFillOpen galFillRows galFillHave galFillQuota galFillLoading
 galFillCount galFillNeed
@@ -152,7 +152,7 @@ ROUTES = """
 /pools/avatar_set /pools/avatar_clear /avatar/generate /avatar/discard
 /presets
 /avatars/batch /avatars/batch_status /avatars/batch_stop
-/avatars/batch_preview /avatars/thumbs
+/avatars/batch_preview /avatars/thumbs /avatars/list
 /wardrobe/list /wardrobe/upload /wardrobe/update /wardrobe/delete /wardrobe/prompt /wardrobe/expand
 /tryon/list /tryon/save /tryon/update /tryon/delete /tryon/to_portrait
 """.split()

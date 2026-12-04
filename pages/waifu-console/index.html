@@ -66,6 +66,11 @@
   .gal-item img { width: 100%; height: auto; aspect-ratio: 7 / 12;
     max-height: 320px; object-fit: cover; object-position: 50% 12%; display: block; }
   .gal-meta { font-size: 11px; opacity: .65; padding: 4px 8px; }
+  /* v0.86.0：头像图库角标（当前 / 候选），始终可读不是 hover 才出现 */
+  .gal-item.is-current { outline: 2px solid rgba(63,169,89,.85); outline-offset: -2px; }
+  .av-tag { display: inline-block; padding: 1px 5px; margin-right: 4px;
+    border-radius: 7px; font-size: 10px; color: #fff; background: rgba(63,169,89,.85); }
+  .av-tag.pending { background: rgba(240,160,40,.88); }
   .bind-tip { font-size: 12px; opacity: .62; margin-top: 8px; }
   /* v0.18.2：角色详情「切换角色」的载入态——旧版切换后 1~3 秒里页面仍挂着
      上一个角色的图（图与名字对不上），观感就是「点了没反应」。现在切换即清空
@@ -2579,6 +2584,30 @@
                   <div class="bind-tip" style="margin-top:0;">到「资料」页签可上传、从立绘裁取或 AI 生成替换。</div>
                 </div>
                 <div v-else class="lib-empty">还没有头像：到「资料」页签上传、裁取或 AI 生成。</div>
+              </div>
+              <!-- v0.86.0：头像图库——所有生成过的头像（含未采用候选），刷新后仍在 -->
+              <div class="lib-sec">
+                <div class="lib-head">头像图库
+                  <span class="cnt">{{ galAvatars.length }} 张 · 点「设为当前」即生效</span></div>
+                <div v-if="galAvatars.length" class="lib-grid">
+                  <div v-for="a in galAvatars" :key="a.file" class="gal-item"
+                       :class="{ 'is-current': a.is_current }">
+                    <img :src="a.thumb" class="clickable-img" alt="头像"
+                         :title="a.char_name + ' · ' + (a.pending ? '候选' : '正式')"
+                         @click="openViewer(a.file, a.char_name || a.name)">
+                    <div class="gal-meta">
+                      <span class="av-tag" v-if="a.is_current">当前</span>
+                      <span class="av-tag pending" v-else-if="a.pending">候选</span>
+                      {{ a.char_name || a.name }}
+                    </div>
+                    <div class="gal-ops" style="opacity:1;">
+                      <w-icon-btn icon="star" size="tiny" type="primary"
+                                  tip="设为当前头像"
+                                  @click.stop="setGalAvatar(a)"></w-icon-btn>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="lib-empty">还没有生成过头像：到「资料」页签用 AI 生成，结果会留在这里。</div>
               </div>
               <div class="lib-sec">
                 <div class="lib-head">参考图
@@ -10112,6 +10141,8 @@
         }
         // v0.73.0：试穿成果按角色取，进页时拉一次
         if (k === "tryon") { loadGalTryons(); }
+        // v0.86.0：头像图库是磁盘目录口径（含未采用候选），进页时拉一次
+        if (k === "library") { loadGalAvatars(); }
       }
       // 速览：入库日期 / 首次被抽 / 累计被抽 / 立绘数 / 平均生成耗时（/char/summary）
       var galSummary = Vue.ref(null);
@@ -10733,6 +10764,28 @@
         }
       }
 
+      // v0.86.0：头像图库——枚举 avatars/ 下所有已生成头像（含未采用的候选），
+      // 刷新 / 关弹窗都还在；点「设为当前头像」即走 avatar_set 正式生效。
+      var galAvatars = Vue.ref([]);
+      async function loadGalAvatars() {
+        try {
+          var res = await apiGet("avatars/list");
+          galAvatars.value = (res && res.items) || [];
+        } catch (e) { galAvatars.value = []; }
+      }
+      async function setGalAvatar(item) {
+        if (!item || !item.file || !galCharId.value) return;
+        // 图库里的候选可能属于别的角色（头像墙是全局的），先切到它的角色再设
+        if (item.char_id && item.char_id !== galCharId.value) {
+          galCharId.value = item.char_id;
+        }
+        await apiPost("pools/avatar_set",
+                      { id: galCharId.value, file: item.file });
+        message.success("已设为当前头像");
+        await loadGalSummary();
+        await loadGalAvatars();
+        invalidateAvatarThumbs();
+      }
       // 头像（v0.31.0）：上传 / 从已有图裁取 / AI 生成 / 批量（批量入口在角色库工具栏）
       var galAvatarThumb = Vue.ref("");
       var galAvatarBusy = Vue.ref(false);
@@ -10924,7 +10977,8 @@
               // v0.59.0：直接生成正方形，展示实际边长（配置 avatar_size）
               w: (st && st.width) || 0, h: (st && st.height) || 0
             };
-            message.success("头像已生成，请在弹窗里决定是否替换");
+            message.success("头像已生成，可在弹窗里替换，或到「图库 → 头像图库」找回");
+            loadGalAvatars();   // v0.86.0：候选已落盘，立刻进图库，关弹窗也不丢
           }, function (why) {
             finish();
             message.error("头像生成失败：" + why);
@@ -10946,6 +11000,7 @@
           avatarGenResult.value = null;
           galAvatarGenOpen.value = false;
           await loadGalSummary();
+          await loadGalAvatars();   // v0.86.0：图库里标记新的当前头像
           invalidateAvatarThumbs();   // 头像墙跟着换图（v0.49.0）
         } catch (e) { /* 已提示 */ }
         finally { avatarGenApplying.value = false; }
@@ -10958,12 +11013,10 @@
         avatarGenResult.value = null;
       }
       Vue.watch(galAvatarGenOpen, function (open) {
-        // 直接关弹窗 = 放弃未采用的候选（已走 applyAvatarResult 时 result 已清空）
-        if (!open && avatarGenResult.value && avatarGenResult.value.file) {
-          apiPost("avatar/discard", { file: avatarGenResult.value.file })
-            .catch(function () { /* 静默 */ });
-          avatarGenResult.value = null;
-        }
+        // v0.86.0：关弹窗不再删候选图。生成即落地为头像图库资产，
+        // 刷新 / 误点关掉都能从「图库 → 头像图库」找回并设为当前头像。
+        // 只有显式点「放弃这一次」才走 discardAvatarResult 真删。
+        if (!open) { avatarGenResult.value = null; }
       });
       async function startAvatarBatch() {
         try {
@@ -13376,6 +13429,7 @@
         galAvOverwrite: galAvOverwrite, setAvOverwrite: setAvOverwrite,
         openAvatarBatchPreview: openAvatarBatchPreview,
         avatarThumbs: avatarThumbs, avatarThumbsLoading: avatarThumbsLoading,
+        galAvatars: galAvatars, setGalAvatar: setGalAvatar,
         // v0.50.0：头像点开看大图；v0.51.0：列表角色头像（点击进详情）
         openCharAvatarViewer: openCharAvatarViewer, openAvatarBig: openAvatarBig,
         openImageViewerUrl: openImageViewerUrl, charAvatarOf: charAvatarOf,

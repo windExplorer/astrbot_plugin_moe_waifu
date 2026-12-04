@@ -7208,6 +7208,71 @@ async def h_avatars_thumbs(plugin) -> dict:
     return ok({"thumbs": thumbs})
 
 
+async def h_avatars_list(plugin) -> dict:
+    """头像图库（v0.86.0）：枚举 avatars/ 下所有已生成头像，含未采用的候选。
+
+    根因修复：此前候选头像（``_pending_<id>_<ts>.png``）只是磁盘孤儿文件，
+    引用仅活在内存 job / 前端 ref 里，关弹窗还会主动删文件，刷新后彻底找不到。
+    现在生成产物一律留在磁盘，本接口按目录扫描 → 任何一张都能在图库里找回、
+    设为当前头像。正式头像（``<id>.png``）也一并列出，带 `is_current` 标记。
+
+    只读：不写库、不删文件。缩略走 `_thumb_cached` 的 mtime 缓存，不重复编码。
+    """
+    root = Path(plugin._data_dir) / avatars.AVATAR_DIR
+    if not root.is_dir():
+        return ok({"items": [], "total": 0})
+
+    # id → 角色展示名：用于候选文件反查归属（safe_avatar_name 是单向映射，
+    # 只能靠遍历角色表比对归一化后的名字，不能从文件名反推原始 id）
+    safe_to_entry: dict = {}
+    for pack in pool.load_packs(_pools_dir(plugin), logger):
+        for raw in pack["entries"]:
+            e = pool.normalize_entry(raw, pack["pack"])
+            if e is None:
+                continue
+            safe_to_entry.setdefault(
+                avatars.safe_avatar_name(e["id"]),
+                {"id": e["id"], "name": pool.entry_label(e)})
+
+    current: set = set()
+    for pack in pool.load_packs(_pools_dir(plugin), logger):
+        for raw in pack["entries"]:
+            e = pool.normalize_entry(raw, pack["pack"])
+            if e is not None and e.get("avatar"):
+                cur = Path(str(e["avatar"])).name
+                if cur:
+                    current.add(cur)
+
+    items = []
+    for fp in root.iterdir():
+        if not fp.is_file() or fp.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+            continue
+        name = fp.name
+        pending = name.startswith("_pending_")
+        stem = name[len("_pending_"):] if pending else fp.stem
+        # 候选名形如 _pending_<safe>_<毫秒>，正式名形如 <safe>
+        safe = stem.rsplit("_", 1)[0] if pending and "_" in stem else stem
+        owner = safe_to_entry.get(safe, {})
+        rel = f"{avatars.AVATAR_DIR}/{name}"
+        url = _thumb_cached(str(fp), 420)
+        if not url:
+            continue
+        try:
+            mtime = fp.stat().st_mtime
+        except OSError:
+            mtime = 0
+        items.append({
+            "file": rel, "name": name, "thumb": url,
+            "char_id": owner.get("id", ""), "char_name": owner.get("name", ""),
+            "pending": pending, "is_current": name in current,
+            "mtime": mtime,
+            "size": fp.stat().st_size if fp.is_file() else 0,
+        })
+    items.sort(key=lambda x: (not x["is_current"], -x["mtime"], x["name"]))
+    return ok({"items": items, "total": len(items),
+               "note": "候选头像已持久保存；刷新页面或关闭弹窗都不会丢失"})
+
+
 async def h_avatars_batch_status(plugin) -> dict:
     runner = _avatar_runner(plugin)
     return ok(runner.snapshot())
@@ -7291,6 +7356,7 @@ def register(plugin) -> None:
         # v0.49.0：批量头像改「预览制」——统计 + 只收有参考图的角色；
         # 头像墙（可选视图）单独拉缩略，不塞进 /pools
         ("/avatars/batch_preview", h_avatars_batch_preview, ["GET", "POST"]),
+        ("/avatars/list", h_avatars_list, ["GET", "POST"]),
         ("/avatars/thumbs", h_avatars_thumbs, ["GET", "POST"]),
         ("/avatars/batch", h_avatars_batch, ["POST"]),
         ("/avatars/batch_status", h_avatars_batch_status, ["GET", "POST"]),
