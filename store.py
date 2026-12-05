@@ -1541,15 +1541,27 @@ class Store:
         """写一条生成/抽签任务审计。v0.87.3 起可带 kind/job_id/prompt/theme——
         这些原本只在内存 job 里（重启即丢），任务记录页要靠它们回溯。
         """
-        self._conn.execute(
+        sql = (
             "INSERT INTO draw_jobs (char_id, user_id, date, mode, status, strategy,"
             " seed, error, duration_ms, image_path, created_at, kind, job_id, prompt, theme)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (char_id, user_id, date, mode, status, strategy,
-             None if seed is None else int(seed), error[:1000], int(duration_ms),
-             image_path[:500], _now(), str(kind or ""), str(job_id or "")[:80],
-             str(prompt or "")[:2000], str(theme or "")[:120]),
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         )
+        args = (char_id, user_id, date, mode, status, strategy,
+                None if seed is None else int(seed), error[:1000], int(duration_ms),
+                image_path[:500], _now(), str(kind or ""), str(job_id or "")[:80],
+                str(prompt or "")[:2000], str(theme or "")[:120])
+        try:
+            self._conn.execute(sql, args)
+        except sqlite3.OperationalError as exc:
+            # v0.87.4：热重载只 reload 模块、不重建 Store 实例，老库可能还缺
+            # v0.87.3 的四列。就地补列后重试——此前没有 try，INSERT 失败会
+            # 把抽卡主链路一起带崩（用户完全抽不了卡）。
+            # SQLite 3 报的是 "table X has no column named Y"（旧版才是
+            # "no such column"），两种措辞都要认。
+            if "column" not in str(exc).lower():
+                raise
+            self._migrate()
+            self._conn.execute(sql, args)
         self._conn.commit()
 
     # ---------- 工坊「记录 · 调试」查询（v0.8.0） ----------

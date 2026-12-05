@@ -2,6 +2,22 @@
 
 > 倒序（最新在上）。版本唯一来源为 `metadata.yaml` 的 `version`，条目号与其严格一致。
 
+## v0.87.4 (2026-12-05)
+
+**修 v0.87.3 的热重载隐患：老库缺列时 `log_job` 报错，甚至中断抽卡。**
+
+- **现象**：装了 v0.87.3 后若走热重载（只 reload 模块、不重建 `Store` 实例），
+  `draw_jobs` 的新四列还没补上，带新参数的 `log_job` INSERT 直接抛
+  `table draw_jobs has no column named kind`；抽卡主链路的调用没有 try 包裹，
+  会跟着整体失败——用户完全抽不了卡。
+- **根因**：补列只在 `Store.__init__()` 的 `_migrate()` 里执行，热重载不会重跑；
+  v0.87.3 只加了列和写入，没考虑「老实例 + 老库文件」这一路径。
+- **修复**：`log_job()` 捕获缺列错误后就地 `_migrate()` 并重试一次；兼容 SQLite 3
+  的两种措辞（`has no column named` / `no such column`）。迁移幂等，正常路径零额外开销。
+- **守卫**：`test_records` 用「只含旧列的 draw_jobs」模拟热重载实例，断言自愈后
+  `kind` / `prompt` 正确落库；`test_profile_avatar` / `test_batch_fill` /
+  `test_today_stats` / `test_webui_contract` 全过。
+
 ## v0.87.3 (2026-12-05)
 
 **新增「任务记录」页：提交了哪些任务、为什么失败，现在都能查到。**

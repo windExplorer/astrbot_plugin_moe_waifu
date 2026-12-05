@@ -512,6 +512,33 @@ def test_tasklog_fields(tmp: Path):
           {"kind", "job_id", "prompt", "theme"} <= set(mig.get("draw_jobs", {})),
           str(mig.get("draw_jobs")))
 
+    # v0.87.4：模拟热重载——Store 实例是老的、库里还没新列，log_job 应自愈
+    old_db = tmp / "old_jobs.db"
+    con = sqlite3.connect(str(old_db))
+    con.execute(
+        "CREATE TABLE draw_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " char_id TEXT NOT NULL, user_id TEXT, date TEXT NOT NULL,"
+        " mode TEXT NOT NULL, status TEXT NOT NULL, strategy TEXT, seed INTEGER,"
+        " error TEXT, duration_ms INTEGER, image_path TEXT, created_at TEXT NOT NULL)")
+    con.commit()
+    con.close()
+    st_old = object.__new__(store.Store)
+    st_old._conn = sqlite3.connect(str(old_db))
+    st_old._conn.row_factory = sqlite3.Row
+
+    def only_jobs_migrate():
+        for col, ddl in store._MIGRATIONS["draw_jobs"].items():
+            st_old._conn.execute(f"ALTER TABLE draw_jobs ADD COLUMN {col} {ddl}")
+
+    st_old._migrate = only_jobs_migrate
+    st_old.log_job("c3", TODAY, "try", "ok", "workshop", "base", 1, "", 0, "",
+                   kind="try", prompt="self-heal")
+    row = st_old._conn.execute(
+        "SELECT kind, prompt FROM draw_jobs WHERE char_id='c3'").fetchone()
+    check("老库缺列时 log_job 自愈补列，不中断抽卡",
+          row["kind"] == "try" and row["prompt"] == "self-heal")
+    st_old._conn.close()
+
 
 def main():
     with tempfile.TemporaryDirectory() as td:
