@@ -280,6 +280,15 @@ with tempfile.TemporaryDirectory() as td:
     rel3 = draw.archive_portrait(str(src2), td, "miku", "2026-11-11", 0, 12345)
     check("同内容归档复用不堆重复文件", rel3 == rel2)
 
+    # v0.87.2：上传的 jpg/webp 立绘保留原后缀，不硬写 .png
+    src_jpg = td / "raw.jpg"
+    src_jpg.write_bytes(b"JPGDATA")
+    rel_jpg = draw.archive_portrait(str(src_jpg), td, "miku", "2026-11-11", 9, 777,
+                                    suffix=".jpg")
+    check("上传立绘保留原后缀",
+          rel_jpg.endswith(".jpg") and (td / rel_jpg).read_bytes() == b"JPGDATA"
+          and rel_jpg.startswith("portraits/miku/"))
+
 # workflow_img2img_capable（v0.3.6 用户口径：绑定基础工作流以解析注记为准，
 # 未绑定看名字，手填 image_node 亦可用）
 check("新版绑定+解析有图节点", draw.workflow_img2img_capable(

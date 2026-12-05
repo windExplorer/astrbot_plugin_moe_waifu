@@ -1047,11 +1047,22 @@ def identity_features(entry: dict) -> list:
 
 
 def identity_feature_text(entry: dict, lang: str = "zh") -> str:
-    """固有特征拼串（中文给编辑指令/中文描述，英文给 caption）。纯函数。"""
+    """固有特征拼串（中文给编辑指令/中文描述，英文给 caption）。纯函数。
+
+    v0.87.2：发色/外观备注（hair_note）里的非挑染自由描述（角 / 兽耳 / 机械
+    部件等）并入中文固有特征，编辑指令里逐项点名保留；英文 caption 仍只认
+    tags_en，避免把中文自由文本塞进 danbooru 提示词。
+    """
     feats = identity_features(entry)
     if lang == "en":
         return ", ".join(en for en, _zh in feats)
-    return "、".join(zh for _en, zh in feats)
+    parts = [zh for _en, zh in feats]
+    note = str((entry or {}).get("hair_note") or "").strip()
+    if note:
+        _hl, appearance, _denied = split_hair_note(note)
+        if appearance:
+            parts.append(appearance)
+    return "、".join(parts)
 
 
 # ---------- 挑染 / 多色头发（v0.71.7） ----------
@@ -1098,19 +1109,67 @@ def hair_multicolor_info(entry: dict) -> dict:
     return {"shapes": shapes, "colors": colors}
 
 
+# v0.87.2：发色备注扩容为「外观 / 发色自由备注」。否定词只做排除、绝不进提示词
+# （用户红线：写「无挑染」时提示词里不许出现「无挑染」，直接不写挑染条款）。
+_HAIR_NEG_WORDS = (
+    "无挑染", "没有挑染", "不挑染", "不用挑染", "无渐变", "纯色", "单色",
+    "no highlight", "solid color", "single color",
+)
+_HAIR_POS_WORDS = (
+    "挑染", "渐变", "双色", "双色调", "多色", "分色", "发梢染", "发梢渐变",
+    "内侧染", "multicolored", "two-tone", "gradient", "streaked",
+    "colored inner hair", "colored tips",
+)
+_NOTE_SEP_RE = re.compile(r"([，,；;、\n]+)")   # 捕获组：保留原标点，不重写用户原文
+
+
+def split_hair_note(note: str) -> tuple[str, str, bool]:
+    """拆自由备注 → (挑染描述, 其它外观描述, 是否显式否认挑染)。纯函数。
+
+    - 含否定词的片段直接丢弃（「无挑染」里虽有「挑染」子串，先判否定）；
+    - 剩余片段里只要有一条正向挑染证据，整串算挑染描述（兼容 v0.71.9 原行为）；
+    - 否则整串算外观描述（角 / 兽耳等），交给 identity_feature_text 点名保留。
+    """
+    text = str(note or "").strip()
+    if not text:
+        return "", "", False
+    chunks = _NOTE_SEP_RE.split(text)
+    kept, denied = [], False
+    for i in range(0, len(chunks), 2):
+        seg = chunks[i].strip().strip("。. ")
+        if not seg:
+            continue
+        if any(w in seg.lower() for w in _HAIR_NEG_WORDS):
+            denied = True
+            continue
+        kept.append(seg + (chunks[i + 1] if i + 1 < len(chunks) else ""))
+    rest = "".join(kept).strip("，,；;、\n。. ")
+    if not rest:
+        return "", "", denied
+    if any(w in rest.lower() for w in _HAIR_POS_WORDS):
+        return rest, "", denied
+    return "", rest, denied
+
+
 def hair_highlight_clause(entry: dict) -> str:
     """挑染发色保全子句（img2img 指令尾 / 元提示词字段共用）。空串 = 无多色头发。
 
-    v0.71.9：角色条目的 `hair_note`（发色备注，编辑抽屉可填）优先——用户写
-    什么就按什么注入（不受 tags 证据限制，手写描述比 tag 推断更准）。
+    v0.71.9：角色条目的 `hair_note` 优先于 tags 证据；v0.87.2 改为只认正向
+    挑染词——「无挑染 / 纯色」等否定词只做排除、绝不写进提示词；备注里的
+    角 / 兽耳等外观描述转由 identity_feature_text 点名保留。
     其次才是 tags 证据：有形状 tag，或颜色 tag ≥ 2 个（blonde hair + red hair
-    这种双色组合本身就是挑染证据）。单一发色 / 无备注 / 无证据 → 空串：
-    保留描述本身有把头发拉去重绘的风险（v0.38.0 教训），无关角色不加噪。
+    这种双色组合本身就是挑染证据）。无证据 → 空串，无关角色不加噪。
     """
     note = str((entry or {}).get("hair_note") or "").strip()
     if note:
-        return (f"头发发色按角色设定为{note}，各发色的分布、分界与挑染条纹必须"
-                "原样保留，不得把头发涂成单一发色")
+        hl, _appearance, denied = split_hair_note(note)
+        # 明确写了「无挑染 / 纯色」：连 tags 证据一起压掉，提示词里也不出现否定词
+        if denied:
+            return ""
+        if hl:
+            return (f"头发发色按角色设定为{hl}，各发色的分布、分界与挑染条纹必须"
+                    "原样保留，不得把头发涂成单一发色")
+        # 只写了角 / 兽耳等外观：不放挑染条款，继续走 tags 自动证据
     info = hair_multicolor_info(entry)
     if not info["shapes"] and len(info["colors"]) < 2:
         return ""
@@ -2819,7 +2878,11 @@ async def build_generation_prompt(context, cfg: dict, entry: dict,
     # 吊袜带这类池外细节）经不起 LLM 改写丢约束，跳过 LLM 通道走本地确定性
     # 拼装（背景/画风/表情子集变化在 pick_variations 里已经完成）。
     is_scene = bool(theme and str(theme.get("id") or "").startswith("scene_"))
-    is_fixed = is_tpl or is_scene
+    # v0.87.2：fx_ 固定套装同待遇——九类关键词 + 光线/道具/镜头/细节全在 JSON 里
+    # 定死，LLM 每次改写措辞会丢约束（且「固定套装」本就该逐次出词一致）。
+    # 漏掉 fx_ 曾导致选套装仍走 LLM，与 tpl_/scene_ 的口径自相矛盾。
+    is_fx = bool(theme and str(theme.get("id") or "").startswith("fx_"))
+    is_fixed = is_tpl or is_scene or is_fx
     keep = keep_dims_of(entry)
     try:
         stype = str(entry.get("strategy_type") or "base")

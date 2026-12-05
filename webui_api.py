@@ -1404,7 +1404,10 @@ def _move_ref_to_portrait(plugin, cid: str, path: str) -> dict:
     date = plugin._today()
     seq = plugin._store.alloc_portrait_seq(cid)
     seed = int(hashlib.sha256(src.read_bytes()).hexdigest()[:8], 16) % 100000
-    new_rel = draw.archive_portrait(str(src), plugin._data_dir, cid, date, seq, seed)
+    # v0.87.2：保留原图后缀——上传立绘允许 jpg/webp，硬写 .png 会让文件内容与
+    # 扩展名不符（萌绘生成的 png 仍走 archive_portrait 的默认参数，零回归）。
+    new_rel = draw.archive_portrait(str(src), plugin._data_dir, cid, date, seq, seed,
+                                    suffix=(src.suffix.lower() or ".png"))
     plugin._store.add_portrait(cid, new_rel, seed, date, seq, "moved")
 
     main_ref_cleared = False

@@ -773,6 +773,14 @@ try:
         _llm3, dict(ENTRY, strategy_type="base"), ""))
     check("非模板主题仍走 LLM 通道（对照）",
           nb_src == "llm" and len(_llm3.calls) == 1)
+    _llm4 = _LlmContext()
+    fa, fsa = asyncio.run(_run_llm(
+        _llm4, dict(ENTRY, strategy_type="base"), "fx_01"))
+    fb, fsb = asyncio.run(_run_llm(
+        _llm4, dict(ENTRY, strategy_type="base"), "fx_01"))
+    check("固定套装(fx_)同样短路 LLM 且逐位确定（v0.87.2）",
+          fsa == "local" and fsb == "local"
+          and len(_llm4.calls) == 0 and fa == fb)
 finally:
     prompt_gen.detect_t2i_style = _orig_detect
 
@@ -1039,6 +1047,29 @@ check("无备注无证据 ensure 原样返回",
       prompt_gen.ensure_hair_clause("把背景改为教室。", ENTRY) == "把背景改为教室。")
 check("真尾巴角色照常命中",
       "尾巴" in prompt_gen.identity_feature_text(_tail_entry))
+
+# ②d v0.87.2：发色备注支持角/兽耳自由描述；「无挑染」只排除、绝不写进提示词
+_no_hl = {"id": "horn", "name": "有角", "strategy_type": "img2img",
+          "tags_en": "1girl, black hair", "hair_note": "头上有角，无挑染"}
+check("角+无挑染：不产出挑染子句，提示词里没有「无挑染」也没有「挑染」",
+      prompt_gen.hair_highlight_clause(_no_hl) == ""
+      and "无挑染" not in prompt_gen.build_local_instruction(
+          _no_hl, prompt_gen.pick_variations(42))
+      and "挑染" not in prompt_gen.build_local_instruction(
+          _no_hl, prompt_gen.pick_variations(42)))
+check("角写进发色备注后作为固有特征被点名保留",
+      "头上有角" in prompt_gen.identity_feature_text(_no_hl)
+      and "头上有角" in prompt_gen.build_local_instruction(
+          _no_hl, prompt_gen.pick_variations(42)))
+check("显式「无挑染」即使 tags 有多色证据也不注入",
+      prompt_gen.hair_highlight_clause(
+          {"tags_en": "multicolored hair, pink hair, blue hair",
+           "hair_note": "无挑染"}) == "")
+check("只写「头上有角」不注入挑染句",
+      prompt_gen.hair_highlight_clause(
+          {"tags_en": "1girl", "hair_note": "头上有角"}) == "")
+check("正向挑染备注仍整串注入（v0.71.9 零回归）",
+      "金发、发梢渐变红" in prompt_gen.hair_highlight_clause(_note_entry))
 
 # ③ 画风现代化：现代主题权重高于复古，复古 90s 已降权
 check("现代画风主题权重高于复古",

@@ -49,8 +49,9 @@
   .gal-bulk-count { font-size: 13px; }
   .gal-bulk-count b { color: #2080f0; font-size: 15px; margin: 0 2px; }
   .gal-bulk-tip { font-size: 12px; opacity: .62; margin-left: auto; }
-  /* v0.85.0：立绘封面左上角的套装编号 + 名称（右上角 gal-ops 不受影响） */
-  .gal-theme-badge { position: absolute; top: 6px; left: 6px; z-index: 2;
+  /* v0.85.0：立绘封面左上角的套装编号 + 名称。
+     v0.87.2：套装名很长时会伸进右上角操作条，降一层让 gal-ops 浮在其上。 */
+  .gal-theme-badge { position: absolute; top: 6px; left: 6px; z-index: 1;
     max-width: calc(100% - 70px); padding: 2px 7px; border-radius: 9px;
     font-size: 11px; line-height: 1.35; color: #fff;
     background: rgba(18,24,38,.72); border: 1px solid rgba(126,196,255,.65);
@@ -319,7 +320,8 @@
   .gal-ops { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px;
     background: rgba(255,255,255,.88); border-radius: 8px; padding: 2px;
     opacity: 0; transition: opacity .15s ease;
-    box-shadow: 0 2px 8px rgba(80,50,80,.18); }
+    box-shadow: 0 2px 8px rgba(80,50,80,.18);
+    z-index: 2; }  /* v0.87.2：必须高于角标，否则长套装名会盖住操作按钮 */
   .gal-item:hover .gal-ops { opacity: 1; }
   .sec-title { font-weight: 600; font-size: 14px; margin: 2px 0 10px;
     display: flex; align-items: center; gap: 8px; }
@@ -2358,6 +2360,10 @@
                           @click="startGalFill">{{ galFillLabel }}</n-button>
                 <n-button v-if="galFillBusy" size="small" quaternary type="warning"
                           @click="stopGalFill">停止</n-button>
+                <!-- v0.87.2：上传本地立绘——不生图、不调 LLM，直接入当前角色立绘库 -->
+                <n-button size="small" style="margin-left: 8px;" type="primary" secondary
+                          :disabled="!galCharId" title="上传本地立绘到当前角色的立绘库"
+                          @click="portraitUploadOpen = true">上传立绘</n-button>
               </div>
               <div v-if="galBulk" class="gal-bulk-bar">
                 <span class="gal-bulk-count">已选 <b>{{ galSelCount }}</b> 张</span>
@@ -4626,6 +4632,18 @@
       </n-space>
     </n-modal>
 
+    <!-- ============ 角色详情 · 上传立绘（v0.87.2：直接入立绘库，不生图） ============ -->
+    <n-modal v-model:show="portraitUploadOpen" preset="dialog" title="上传立绘"
+             style="width: 520px;">
+      <n-space vertical size="medium">
+        <w-upload-panel :multiple="true"
+                        hint="支持 png / jpg / jpeg / webp，可多选；单张不超过 15MB，直接存入当前角色的立绘库（不生图、不调用 LLM）"
+                        @files="onPortraitPanelFiles"></w-upload-panel>
+        <div class="bind-tip" v-if="portraitUpNote" style="color: #d63384; opacity: 1;">{{ portraitUpNote }}</div>
+        <div class="bind-tip">提示：上传的图转入立绘库并占配额；原文件仍留在参考图区的「未绑定图片」里，方便找回。</div>
+      </n-space>
+    </n-modal>
+
     <!-- ============ 角色详情 · 头像上传弹窗（v0.31.0；preset 须 dialog） ============ -->
     <n-modal v-model:show="galAvatarUploadOpen" preset="dialog" title="上传头像"
              style="width: 480px;">
@@ -4986,9 +5004,10 @@
           <!-- v0.68.0：用户标签（替代卷的启停粒度）——命中「停用标签」的角色不入抽卡 -->
           <n-input v-model:value="form.user_tags"
                    placeholder="标签（可选；逗号分隔，如：测试, 未完工）——命中配置页「停用标签」的角色不参与抽卡"></n-input>
-          <!-- v0.71.9：发色备注——挑染/渐变角色单独配置，生成提示词时注入保全条款 -->
+          <!-- v0.87.2：外观/发色备注——非挑染描述进固有特征，正向挑染注入保全；
+               「无挑染」只做排除，提示词里绝不出现该字样 -->
           <n-input v-model:value="form.hair_note" type="textarea" :rows="2"
-                   placeholder="发色备注（可选）：挑染 / 渐变等发色描述，如「金发、发梢渐变红」「粉发带蓝挑染」——图生图与角色替换的提示词会自动注入发色保全条款；留空则按 tags 自动识别"></n-input>
+                   placeholder="外观/发色备注（可选，自由描述）：「头上有角，兽耳」会作为固有特征点名保留；「粉发带蓝挑染」才注入挑染保全；写「无挑染」或没写挑染 = 提示词不写挑染"></n-input>
           <n-input v-model:value="form.quote" type="textarea" :rows="3"
                    placeholder="角色印象语（可选，显示在卡片上）：每行一句，可写多条——卡片会按抽签随机显示其中一句；只写一句则固定显示"></n-input>
           <n-space align="center">
@@ -5816,13 +5835,44 @@
     }
     return SWAP_SCHEMES[1].prompt;
   }
-  // v0.71.9：swap 指令按角色注入发色备注（hair_note，与后端普通图生图同口径）
+  // v0.87.2：与后端 split_hair_note 同口径——否定词只排除，绝不写进提示词
+  var HAIR_NEG_WORDS = ["无挑染", "没有挑染", "不挑染", "不用挑染", "无渐变", "纯色", "单色", "no highlight", "solid color", "single color"];
+  var HAIR_POS_WORDS = ["挑染", "渐变", "双色", "双色调", "多色", "分色", "发梢染", "发梢渐变", "内侧染", "multicolored", "two-tone", "gradient", "streaked", "colored inner hair", "colored tips"];
+  function splitHairNote(note) {
+    var segs = String(note || "").split(/([，,；;、\n]+)/);
+    var kept = [], denied = false;
+    for (var i = 0; i < segs.length; i += 2) {
+      var seg = segs[i].replace(/^[。.\s]+|[。.\s]+$/g, "");
+      if (!seg) continue;
+      var low = seg.toLowerCase(), neg = false;
+      for (var j = 0; j < HAIR_NEG_WORDS.length; j++) {
+        if (low.indexOf(HAIR_NEG_WORDS[j]) >= 0) { neg = true; break; }
+      }
+      if (neg) { denied = true; continue; }
+      kept.push(seg + (segs[i + 1] || ""));
+    }
+    var rest = kept.join("").replace(/^[，,；;、\n。.\s]+|[，,；;、\n。.\s]+$/g, "");
+    if (!rest) return { highlight: "", appearance: "", denied: denied };
+    var lowRest = rest.toLowerCase();
+    for (var k = 0; k < HAIR_POS_WORDS.length; k++) {
+      if (lowRest.indexOf(HAIR_POS_WORDS[k]) >= 0) {
+        return { highlight: rest, appearance: "", denied: denied };
+      }
+    }
+    return { highlight: "", appearance: rest, denied: denied };
+  }
   function swapPromptWithHair(base, e) {
-    var note = String((e && e.hair_note) || "").trim();
-    if (!note) return base;
-    return String(base || "").replace(/。+$/, "") +
-      "。头发发色按角色设定为" + note +
-      "，各发色的分布、分界与挑染条纹必须原样保留，不得把头发涂成单一发色。";
+    var parts = splitHairNote((e && e.hair_note) || "");
+    var extra = "";
+    if (parts.appearance) {
+      extra += "。角色固有的「" + parts.appearance + "」必须原样保留、清晰可见，不得丢失";
+    }
+    if (parts.highlight && !parts.denied) {
+      extra += "。头发发色按角色设定为" + parts.highlight +
+        "，各发色的分布、分界与挑染条纹必须原样保留，不得把头发涂成单一发色";
+    }
+    if (!extra) return base;
+    return String(base || "").replace(/。+$/, "") + extra + "。";
   }
   // v0.60.4 的纯换脸指令保留为 face 档，兼容旧引用
   var SWAP_INSTRUCTION = swapSchemePrompt("face");
@@ -8637,6 +8687,37 @@
         await loadGalRefs();
       }
       function onGalPanelFiles(files) { uploadAndBindFiles(files); }
+      // v0.87.2：上传立绘——复用 refs/upload + refs/move_to_portrait，不新增后端接口
+      var portraitUploadOpen = Vue.ref(false);
+      var portraitUpNote = Vue.ref("");
+      async function uploadPortraitFiles(files) {
+        var list = Array.prototype.slice.call(files || []).filter(Boolean);
+        if (!list.length) return;
+        if (!galCharId.value) { message.warning("请先选中角色"); return; }
+        var done = 0;
+        for (var i = 0; i < list.length; i++) {
+          portraitUpNote.value = "上传中 " + (i + 1) + "/" + list.length + "：" + list[i].name;
+          uploading.value = true;
+          try {
+            var res = await apiUpload(list[i]);
+            var p = (res && (res.path || res.rel)) || "";
+            if (!p) throw new Error("上传返回缺少路径");
+            await apiPost("refs/move_to_portrait", { id: galCharId.value, path: p });
+            done += 1;
+          } catch (e) {
+            portraitUpNote.value = "第 " + (i + 1) + " 张失败：" + String((e && e.message) || e);
+          }
+        }
+        uploading.value = false;
+        portraitUpNote.value = "已存入立绘库 " + done + "/" + list.length + " 张";
+        if (done) {
+          message.success("立绘已上传 " + done + "/" + list.length + " 张");
+          portraitUploadOpen.value = false;
+          await loadGalItems(galCharId.value);
+          await refreshAll();
+        }
+      }
+      function onPortraitPanelFiles(files) { uploadPortraitFiles(files); }
       async function setMainRef(path) {
         var e = detailEntry.value;
         if (!e) { message.error("孤立立绘没有条目，无法指定主参考"); return; }
@@ -13439,6 +13520,8 @@
         setMainRef: setMainRef,
         galUploadOpen: galUploadOpen, galUpNote: galUpNote,
         onGalPanelFiles: onGalPanelFiles,
+        portraitUploadOpen: portraitUploadOpen, portraitUpNote: portraitUpNote,
+        onPortraitPanelFiles: onPortraitPanelFiles,
         galMode: galMode, galRefsSel: galRefsSel, galWf: galWf, galDenoise: galDenoise,
         galWidth: galWidth, galHeight: galHeight, galAsRef: galAsRef,
         galWfAny: galWfAny, wfAllOpts: wfAllOpts,

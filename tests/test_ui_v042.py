@@ -712,6 +712,14 @@ check("套装角标只在 WebUI 图库封面，PNG 群发卡面不再出现（v0
       and ".gal-theme-badge" in PAGE
       and "it.theme.indexOf('fx_') === 0" in PAGE)
 
+check("上传立绘：入口 + 弹窗 + 复用转移接口 + setup 暴露（v0.87.2）",
+      '@click="portraitUploadOpen = true"' in PAGE
+      and 'title="上传立绘"' in PAGE
+      and "onPortraitPanelFiles(files)" in PAGE
+      and 'await apiPost("refs/move_to_portrait", { id: galCharId.value, path: p })' in PAGE
+      and '"/refs/move_to_portrait"' in API
+      and "portraitUploadOpen: portraitUploadOpen" in PAGE)
+
 if FAILURES:
     print(f"test_ui_v042: {len(FAILURES)} FAILED")
     sys.exit(1)

@@ -147,6 +147,10 @@ def main():
           "function swapPromptWithHair(base, e)" in page
           and "e.hair_note" in page
           and "不得把头发涂成单一发色" in page)
+    # v0.87.2：前端与后端同口径——否定词只排除，角/兽耳描述进固有特征
+    check("swap 否定词只排除、不写进提示词",
+          "HAIR_NEG_WORDS" in page and "function splitHairNote(note)" in page
+          and "parts.appearance" in page and "if (parts.highlight && !parts.denied)" in page)
 
     # 4) 菜单 / 上传端点 / 两段删除
     check("前端新增全局图库页签", 'key: "global_refs"' in page)

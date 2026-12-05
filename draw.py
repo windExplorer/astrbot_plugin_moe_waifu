@@ -721,7 +721,7 @@ def workflow_img2img_capable(entry: dict, base_roles: dict | None = None) -> boo
 
 
 def archive_portrait(src: str, data_dir: Path, char_id: str, date_str: str,
-                     seq: int, seed_int: int) -> str:
+                     seq: int, seed_int: int, suffix: str = ".png") -> str:
     """把萌绘产出的图复制进本插件立绘库，返回相对 data 目录的归档路径。
 
     萌绘的图存在它自己的 gallery 里——那份文件不可控（清理/版本升级），
@@ -729,7 +729,7 @@ def archive_portrait(src: str, data_dir: Path, char_id: str, date_str: str,
     """
     dest_dir = Path(data_dir) / "portraits" / char_id
     dest_dir.mkdir(parents=True, exist_ok=True)
-    name = f"{date_str}_{int(seq):03d}_{int(seed_int) % 100000:05d}.png"
+    name = f"{date_str}_{int(seq):03d}_{int(seed_int) % 100000:05d}{suffix}"
     dest = dest_dir / name
     if dest.is_file():
         # 同角色 / 同日 / 同 seq 必然算出同名（删过立绘行后 seq 会被复用，
@@ -742,7 +742,7 @@ def archive_portrait(src: str, data_dir: Path, char_id: str, date_str: str,
         if raw_new and raw_new == raw_old:
             return f"portraits/{char_id}/{name}"
         digest = hashlib.sha256(raw_new or str(time.time()).encode()).hexdigest()[:8]
-        name = f"{date_str}_{int(seq):03d}_{int(seed_int) % 100000:05d}_{digest}.png"
+        name = f"{date_str}_{int(seq):03d}_{int(seed_int) % 100000:05d}_{digest}{suffix}"
         dest = dest_dir / name
     try:
         shutil.copy2(src, dest)
