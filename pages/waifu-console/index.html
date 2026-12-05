@@ -2979,9 +2979,9 @@
                         <tr v-for="j in recJobs" :key="j.id">
                           <td>{{ fmtTime(j.created_at) }}</td>
                           <td>{{ charNameOf(j.char_id) }}</td>
-                          <td>{{ j.mode }}</td>
+                          <td>{{ taskEnumLabel(j.mode) }}</td>
                           <td><n-tag size="tiny" :bordered="false"
-                                     :type="j.status === 'ok' ? 'success' : (j.status === 'from_pool' ? 'info' : 'error')">{{ j.status }}</n-tag></td>
+                                     :type="j.status === 'ok' ? 'success' : (j.status === 'from_pool' ? 'info' : 'error')">{{ taskEnumLabel(j.status) }}</n-tag></td>
                           <td>{{ j.seed === null || j.seed === undefined ? "—" : j.seed }}</td>
                           <td>{{ j.duration_ms ? j.duration_ms + "ms" : "—" }}</td>
                           <td class="rec-err" :title="j.error || ''">{{ j.error || "" }}</td>
@@ -3040,12 +3040,12 @@
                   <tbody>
                     <tr v-for="j in tasklogRows" :key="j.id">
                       <td :title="fmtTime(j.created_at)">{{ fmtTime(j.created_at) }}</td>
-                      <td>{{ j.kind || '—' }}</td>
+                      <td>{{ taskEnumLabel(j.kind) }}</td>
                       <td>{{ charNameOf(j.char_id) }}</td>
-                      <td>{{ j.mode }}</td>
+                      <td>{{ taskEnumLabel(j.mode) }}</td>
                       <td>
                         <n-tag size="tiny" :bordered="false"
-                               :type="j.status === 'ok' ? 'success' : (j.status === 'from_pool' ? 'info' : 'error')">{{ j.status }}</n-tag>
+                               :type="j.status === 'ok' ? 'success' : (j.status === 'from_pool' ? 'info' : 'error')">{{ taskEnumLabel(j.status) }}</n-tag>
                       </td>
                       <td>{{ j.duration_ms ? fmtDur(j.duration_ms) : '—' }}</td>
                       <td class="rec-err" :title="j.prompt || ''" style="cursor: pointer;"
@@ -3070,9 +3070,9 @@
               <div v-if="tasklogDetail" class="kv-table">
                 <div><span>时间</span><b>{{ fmtTime(tasklogDetail.created_at) }}</b></div>
                 <div><span>任务 id</span><b>{{ tasklogDetail.job_id || '—' }}</b></div>
-                <div><span>类型 / 模式</span><b>{{ tasklogDetail.kind || '—' }} / {{ tasklogDetail.mode }}</b></div>
+                <div><span>类型 / 模式</span><b>{{ taskEnumLabel(tasklogDetail.kind) }} / {{ taskEnumLabel(tasklogDetail.mode) }}</b></div>
                 <div><span>角色</span><b>{{ charNameOf(tasklogDetail.char_id) }}（{{ tasklogDetail.char_id }}）</b></div>
-                <div><span>状态</span><b>{{ tasklogDetail.status }}</b></div>
+                <div><span>状态</span><b>{{ taskEnumLabel(tasklogDetail.status) }}</b></div>
                 <div><span>提交来源</span><b>{{ tasklogDetail.user_id || '—' }}</b></div>
                 <div><span>主题</span><b>{{ tasklogDetail.theme || '—' }}</b></div>
                 <div><span>种子</span><b>{{ tasklogDetail.seed == null ? '—' : tasklogDetail.seed }}</b></div>
@@ -3541,7 +3541,7 @@
                       <table class="rec-table" v-if="dbgState.jobs.length">
                         <thead><tr><th>时间</th><th>状态</th><th>耗时</th><th>错误</th></tr></thead>
                         <tbody><tr v-for="j in dbgState.jobs" :key="j.id">
-                          <td>{{ fmtTime(j.created_at) }}</td><td>{{ j.status }}</td>
+                          <td>{{ fmtTime(j.created_at) }}</td><td>{{ taskEnumLabel(j.status) }}</td>
                           <td>{{ j.duration_ms ? j.duration_ms + "ms" : "—" }}</td>
                           <td class="rec-err">{{ j.error || "" }}</td>
                         </tr></tbody>
@@ -3844,7 +3844,7 @@
                   <table class="rec-table" v-if="recDetail.jobs.length">
                     <thead><tr><th>时间</th><th>模式</th><th>状态</th><th>耗时</th><th>错误</th></tr></thead>
                     <tbody><tr v-for="j in recDetail.jobs" :key="j.id">
-                      <td>{{ fmtTime(j.created_at) }}</td><td>{{ j.mode }}</td><td>{{ j.status }}</td>
+                      <td>{{ fmtTime(j.created_at) }}</td><td>{{ taskEnumLabel(j.mode) }}</td><td>{{ taskEnumLabel(j.status) }}</td>
                       <td>{{ j.duration_ms ? j.duration_ms + "ms" : "—" }}</td>
                       <td class="rec-err">{{ j.error || "" }}</td>
                     </tr></tbody>
@@ -11757,12 +11757,24 @@
         { label: "首抽", value: "first" }, { label: "重抽", value: "reroll" }
       ];
       var jobStatusOpts = [
-        { label: "成功 ok", value: "ok" },
-        { label: "失败 error", value: "error" },
-        { label: "超时 timeout", value: "timeout" },
-        { label: "库存复用 from_pool", value: "from_pool" },
-        { label: "跳过(无萌绘)", value: "skipped_no_anima" }
+        { label: "成功", value: "ok" },
+        { label: "失败", value: "error" },
+        { label: "超时", value: "timeout" },
+        { label: "库存复用", value: "from_pool" },
+        { label: "跳过（无萌绘）", value: "skipped_no_anima" }
       ];
+      // v0.87.5：库里存的是英文枚举，界面一律中文；未知值原样回退，不丢信息
+      function taskEnumLabel(v) {
+        var k = String(v || "");
+        var m = {
+          ok: "成功", error: "失败", timeout: "超时",
+          from_pool: "库存复用", skipped_no_anima: "跳过（无萌绘）",
+          generated: "抽卡生成", try: "试画", refill: "补图",
+          batch: "批量补图", avatar: "头像",
+          base: "底模直出", img2img: "参考图重绘"
+        };
+        return m[k] || (k || "—");
+      }
       var groupOpts = Vue.computed(function () {
         return (filterOpts.value.groups || []).map(function (g) {
           return { label: g.group_name + " (" + g.n + ")", value: g.group_id };
@@ -13586,6 +13598,7 @@
         recJobPage: recJobPage, recJobSize: recJobSize, setRecJobPage: setRecJobPage,
         recJobs: recJobs, recJobsTotal: recJobsTotal, recJobsLoading: recJobsLoading,
         recJobStatus: recJobStatus, jobStatusOpts: jobStatusOpts, loadRecJobs: loadRecJobs,
+        taskEnumLabel: taskEnumLabel,
         tasklogRows: tasklogRows, tasklogTotal: tasklogTotal,
         tasklogPage: tasklogPage, tasklogSize: tasklogSize,
         tasklogLoading: tasklogLoading, tasklogStatus: tasklogStatus,

@@ -34,6 +34,7 @@ recF recRows recTotal recPage recSize recLoading groupOpts charSelectOpts platfo
 rerollOpts eventKindOpts rangeQuickOpts loadRecords setRecPage setRecRange
 resetRecFilters openRecDetail gotoUser recDetailOpen recDetail recEvents recEventKind
 loadRecEvents recJobs recJobsTotal recJobsLoading recJobStatus jobStatusOpts loadRecJobs
+taskEnumLabel
 tasklogRows tasklogTotal tasklogPage tasklogSize tasklogLoading tasklogStatus tasklogKind
 tasklogChar tasklogDetailOpen tasklogDetail loadTasklog setTasklogPage
 resetTasklogFilters openTasklogDetail
@@ -380,6 +381,15 @@ def main():
           and 'kind: tasklogKind.value || ""' in page
           and "openTasklogDetail(j)" in page
           and 'else if (m === "tasklog") { loadTasklog(); }' in page)
+    # v0.87.5：库里的英文枚举不许直接露给用户（页面文案只做中文）
+    check("任务状态/模式/类型一律中文显示",
+          "function taskEnumLabel(v)" in page
+          and "taskEnumLabel(j.status)" in page
+          and "taskEnumLabel(j.mode)" in page
+          and "taskEnumLabel(j.kind)" in page
+          and "{{ j.status }}" not in page
+          and "{{ j.mode }}" not in page
+          and "成功 ok" not in page)
 
     if FAILURES:
         print(f"test_webui_contract: {len(FAILURES)} FAILED")
