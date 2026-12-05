@@ -611,7 +611,6 @@ class MoeWaifuPlugin(Star):
                         date_str=date, same_count=same, total_count=max(1, total),
                         today_rank=rank,
                         rerolled=bool(existing["rerolled"]),
-                        theme_id=str(rel.get("theme") or ""),
                         out_path=str(self._data_dir / "cards"
                                      / f"{uid}_{date}_{int(existing.get('nonce') or 0)}.png"),
                         data_dir=self._data_dir,
@@ -1104,15 +1103,12 @@ class MoeWaifuPlugin(Star):
 
         cards_dir = self._data_dir / "cards"
         cards_dir.mkdir(parents=True, exist_ok=True)
-        # v0.85.0：卡面左上角标出这次用的套装（库存复用也要显示；查不到就留空）
-        card_theme = self._store.portrait_by_file(rel_path) or {}
         try:
             # v0.71.11：卡面文件名带 nonce——换签各自的卡都保留可回看
             card_path = await asyncio.to_thread(
                 card.render_card, src, entry,
                 date_str=date, same_count=same, total_count=total, today_rank=rank,
                 rerolled=rerolled,
-                theme_id=str(card_theme.get("theme") or ""),
                 out_path=str(cards_dir / f"{uid}_{date}_{int(nonce or 0)}.png"),
                 data_dir=self._data_dir,
                 seal_pos=self._cfg("card_seal_pos", "name"),

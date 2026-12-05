@@ -702,11 +702,13 @@ check("两个批量弹窗都有「按编号顺序」模式，后端透传 order"
       and 'if m in ("order", "ordered", "顺序", "按编号"):' in API
       and 'return ordered_theme_plan(' in BF
       and 'm !== "fixed" && m !== "order"' in PAGE)
-check("立绘封面左上角展示套装编号与名称（卡面 + 图库角标）",
-      "theme_id: str = \"\"" in CARD
-      and "def _theme_badge(" in CARD
-      and 'theme_badge = _theme_badge(theme_id, data_dir)' in CARD
-      and "theme_id=str(rel.get(\"theme\") or \"\")" in (ROOT / "main.py").read_text(encoding="utf-8")
+check("套装角标只在 WebUI 图库封面，PNG 群发卡面不再出现（v0.87.1）",
+      "theme_id" not in CARD
+      and "_theme_badge" not in CARD
+      and "theme_id=str(rel.get(" not in MAIN
+      and "theme_id=str(card_theme" not in MAIN
+      and "theme_id=str((portrait_row" not in API
+      and "theme_id=dbg_theme" not in API
       and ".gal-theme-badge" in PAGE
       and "it.theme.indexOf('fx_') === 0" in PAGE)
 

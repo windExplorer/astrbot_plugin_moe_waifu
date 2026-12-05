@@ -101,29 +101,21 @@ with tempfile.TemporaryDirectory() as td:
         changed = sum(1 for x in range(54, 200) for y in range(34, 70)
                       if pa.getpixel((x, y)) != pb.getpixel((x, y)))
     check("左上角确实画上标识（差异像素 %d）" % changed, changed > 600)
-    check("版式变更递增 CARD_VER", card.CARD_VER >= 4)
+    check("版式变更递增 CARD_VER", card.CARD_VER >= 5)
     cs = Path(card.__file__).read_text(encoding="utf-8")
     check("top_left 印章时标识下移避让",
           'badge_y = 34 if seal_pos != "top_left"' in cs)
 
-    # v0.85.0：套装编号 + 名称胶囊——只在传 fx_ 主题时出现，位置在「今日老婆」下方
-    check("fx_ 主题能查到展示名，未知 / 非 fx_ 不画",
-          "晨光薄纱窗边" in card._fixed_theme_label("fx_01")
-          and card._fixed_theme_label("") == ""
-          and card._fixed_theme_label("campus") == "")
-    themed_badge = card._theme_badge("fx_01")
-    check("套装胶囊是带透明底的 RGBA 图", themed_badge is not None
-          and themed_badge.mode == "RGBA" and themed_badge.width > 100
-          and card._theme_badge("") is None)
-    theme_out = td / "theme_card.png"
-    card.render_card(badge_src, ENTRY, date_str="2026-11-11",
-                     out_path=theme_out, theme_id="fx_01")
-    with Image.open(theme_out) as im:
-        px = im.convert("RGB").load()
-        theme_diff = sum(1 for x in range(54, 260) for y in range(70, 110)
-                         if px[x, y] != (120, 190, 200))
-    check("左上角确实画上套装编号与名称（差异像素 %d）" % theme_diff,
-          theme_diff > 300)
+    # v0.87.1：群发卡面不再画 fx 套装角标，该标注只留在 WebUI 图库封面。
+    # v0.85.0 曾把 theme_id 一路透传进抽卡链路，与「抽卡主链路不画」的承诺相反。
+    check("卡面渲染不再接受 theme_id，也不画 fx 角标",
+          "theme_id" not in cs and "_theme_badge" not in cs
+          and "fx_" not in cs)
+    plain_out = td / "plain_card.png"
+    card.render_card(badge_src, ENTRY, date_str="2026-11-11", out_path=plain_out)
+    with Image.open(plain_out) as a, Image.open(badge_out) as b:
+        check("同一立绘无论用过什么套装，卡面像素完全一致",
+              a.convert("RGB").tobytes() == b.convert("RGB").tobytes())
 
     # 档位印章（替代五角星）：四档底色互不相同，S 为金色系
     seals = {}

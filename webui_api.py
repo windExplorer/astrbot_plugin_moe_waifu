@@ -5582,13 +5582,11 @@ async def h_debug_rerender(plugin) -> dict:
         str(row["char_id"]), date, uid, str(row.get("group_id") or ""),
         str(plugin._cfg("same_stat_scope", "all") or "all"))
     total = plugin._store.user_char_count(uid, str(row["char_id"])) or 1
-    portrait_row = plugin._store.portrait_by_file(rel) if rel else None
     card_path = await asyncio.to_thread(
         card.render_card, src, entry, date_str=date, same_count=same,
         total_count=total, today_rank=rank,
         rerolled=bool(row["rerolled"]), out_path=str(out),
         data_dir=Path(plugin._data_dir),
-        theme_id=str((portrait_row or {}).get("theme") or ""),
         seal_pos=plugin._cfg("card_seal_pos", "name"),
         scrim=plugin._cfg("card_scrim", 100))
     plugin._store.update_draw_card(uid, date, card_path, same_count=same,
@@ -5785,16 +5783,9 @@ def _card_debug_core(plugin, body: dict) -> dict:
         from . import card  # 延迟导入：Pillow 只在真的渲染时才需要
     except ImportError:  # pragma: no cover - 平铺调试
         import card  # type: ignore
-    dbg_theme = ""
-    if src_idx is not None:
-        try:
-            dbg_theme = str((rows[src_idx] or {}).get("theme") or "")
-        except (IndexError, TypeError, KeyError):
-            dbg_theme = ""
     card_path = card.render_card(
         src, entry, date_str=date, same_count=same, total_count=total,
         today_rank=rank, out_path=str(out), data_dir=data_root,
-        theme_id=dbg_theme,
         seal_pos=plugin._cfg("card_seal_pos", "name"),
         scrim=plugin._cfg("card_scrim", 100))
     _card_debug_prune(out_dir)
