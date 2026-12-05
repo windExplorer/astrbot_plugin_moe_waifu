@@ -3001,6 +3001,95 @@
             </n-space>
           </div>
 
+          <!-- ============ 任务记录（v0.87.3）：提交了什么任务 / 为什么失败 ============ -->
+          <div v-if="menu === 'tasklog'">
+            <n-space vertical size="medium">
+              <n-card size="small" :bordered="true">
+                <template #header-extra>
+                  <n-space align="center" size="small" :wrap="true">
+                    <span class="bind-tip" style="margin: 0;">共 {{ tasklogTotal }} 条 · 第 {{ tasklogPage }} 页</span>
+                    <n-button size="small" @click="resetTasklogFilters">重置</n-button>
+                    <n-button size="small" type="primary" :loading="tasklogLoading"
+                              @click="loadTasklog">刷新</n-button>
+                  </n-space>
+                </template>
+                <n-space align="center" :wrap="true" size="small">
+                  <n-select v-model:value="tasklogStatus" size="small" clearable
+                            placeholder="全部状态" :options="jobStatusOpts"
+                            style="width: 150px;"
+                            @update:value="tasklogPage = 1; loadTasklog()"></n-select>
+                  <n-select v-model:value="tasklogKind" size="small" clearable
+                            placeholder="全部任务类型" style="width: 170px;"
+                            :options="[{ label: '聊天抽卡', value: 'generated' }, { label: '试画', value: 'try' }, { label: '补图', value: 'refill' }, { label: '批量补图', value: 'batch' }, { label: '头像', value: 'avatar' }]"
+                            @update:value="tasklogPage = 1; loadTasklog()"></n-select>
+                  <n-input v-model:value="tasklogChar" size="small" clearable
+                           placeholder="角色 id 精确筛选" style="width: 180px;"
+                           @keyup.enter="tasklogPage = 1; loadTasklog()"></n-input>
+                  <span class="bind-tip" style="margin: 0;">点提示词 / 失败原因看全文</span>
+                </n-space>
+              </n-card>
+              <n-card size="small" :bordered="true">
+                <div v-if="tasklogLoading" class="gal-loading">加载中…</div>
+                <table class="rec-table" v-else-if="tasklogRows.length">
+                  <thead>
+                    <tr>
+                      <th>时间</th><th>类型</th><th>角色</th><th>模式</th>
+                      <th>状态</th><th>耗时</th><th>提示词</th><th>失败原因</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="j in tasklogRows" :key="j.id">
+                      <td :title="fmtTime(j.created_at)">{{ fmtTime(j.created_at) }}</td>
+                      <td>{{ j.kind || '—' }}</td>
+                      <td>{{ charNameOf(j.char_id) }}</td>
+                      <td>{{ j.mode }}</td>
+                      <td>
+                        <n-tag size="tiny" :bordered="false"
+                               :type="j.status === 'ok' ? 'success' : (j.status === 'from_pool' ? 'info' : 'error')">{{ j.status }}</n-tag>
+                      </td>
+                      <td>{{ j.duration_ms ? fmtDur(j.duration_ms) : '—' }}</td>
+                      <td class="rec-err" :title="j.prompt || ''" style="cursor: pointer;"
+                          @click="openTasklogDetail(j)">{{ j.prompt ? j.prompt.slice(0, 40) : '—' }}</td>
+                      <td class="rec-err" :title="j.error || ''" style="cursor: pointer;"
+                          @click="openTasklogDetail(j)">{{ j.error ? j.error.slice(0, 60) : '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <n-empty v-else description="暂无任务记录" size="small"></n-empty>
+                <div style="display: flex; justify-content: center; margin-top: 10px;"
+                     v-if="tasklogTotal > tasklogSize">
+                  <n-pagination size="small" :item-count="tasklogTotal"
+                                :page-size="tasklogSize" :page="tasklogPage"
+                                @update:page="setTasklogPage"></n-pagination>
+                </div>
+              </n-card>
+            </n-space>
+
+            <n-modal v-model:show="tasklogDetailOpen" preset="dialog" title="任务详情"
+                     style="width: 680px;">
+              <div v-if="tasklogDetail" class="kv-table">
+                <div><span>时间</span><b>{{ fmtTime(tasklogDetail.created_at) }}</b></div>
+                <div><span>任务 id</span><b>{{ tasklogDetail.job_id || '—' }}</b></div>
+                <div><span>类型 / 模式</span><b>{{ tasklogDetail.kind || '—' }} / {{ tasklogDetail.mode }}</b></div>
+                <div><span>角色</span><b>{{ charNameOf(tasklogDetail.char_id) }}（{{ tasklogDetail.char_id }}）</b></div>
+                <div><span>状态</span><b>{{ tasklogDetail.status }}</b></div>
+                <div><span>提交来源</span><b>{{ tasklogDetail.user_id || '—' }}</b></div>
+                <div><span>主题</span><b>{{ tasklogDetail.theme || '—' }}</b></div>
+                <div><span>种子</span><b>{{ tasklogDetail.seed == null ? '—' : tasklogDetail.seed }}</b></div>
+                <div><span>耗时</span><b>{{ tasklogDetail.duration_ms ? fmtDur(tasklogDetail.duration_ms) : '—' }}</b></div>
+                <div><span>产物</span><b>{{ tasklogDetail.image_path || '—' }}</b></div>
+              </div>
+              <div v-if="tasklogDetail && tasklogDetail.error" style="margin-top: 10px;">
+                <div style="font-weight: 600; margin-bottom: 4px;">失败原因</div>
+                <pre style="white-space: pre-wrap; word-break: break-all; max-height: 180px; overflow: auto; font-size: 12px;">{{ tasklogDetail.error }}</pre>
+              </div>
+              <div v-if="tasklogDetail && tasklogDetail.prompt" style="margin-top: 10px;">
+                <div style="font-weight: 600; margin-bottom: 4px;">提交的提示词</div>
+                <pre style="white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; font-size: 12px;">{{ tasklogDetail.prompt }}</pre>
+              </div>
+            </n-modal>
+          </div>
+
           <!-- ============ 数据统计（v0.9.0） ============ -->
           <div v-if="menu === 'stats'">
             <n-space vertical size="medium">
@@ -6326,6 +6415,7 @@
         { label: "作品库", key: "works" },
         { label: "试画台", key: "try" },
         { label: "抽签记录", key: "records" },
+        { label: "任务记录", key: "tasklog" },
         { label: "数据统计", key: "stats" },
         { label: "用户查询", key: "users" },
         { label: "调试工具", key: "debug" },
@@ -11645,6 +11735,17 @@
       var recJobSize = 15;
       var recJobsLoading = Vue.ref(false);
       var recJobStatus = Vue.ref(null);
+      // v0.87.3：任务记录页——提示词 / 失败原因 / 批量 / 头像全部可回溯
+      var tasklogRows = Vue.ref([]);
+      var tasklogTotal = Vue.ref(0);
+      var tasklogPage = Vue.ref(1);
+      var tasklogSize = 15;
+      var tasklogLoading = Vue.ref(false);
+      var tasklogStatus = Vue.ref(null);
+      var tasklogKind = Vue.ref(null);
+      var tasklogChar = Vue.ref("");
+      var tasklogDetailOpen = Vue.ref(false);
+      var tasklogDetail = Vue.ref(null);
       var rangeQuickOpts = [
         { label: "近 7 天", days: 7 }, { label: "近 30 天", days: 30 },
         { label: "近 90 天", days: 90 }, { label: "全部", days: 0 }
@@ -11761,6 +11862,36 @@
         }
       }
       function setRecJobPage(p) { recJobPage.value = p; loadRecJobs(); }
+
+      // v0.87.3：任务记录页——复用 /records/jobs，新增 kind / char_id 过滤
+      async function loadTasklog() {
+        tasklogLoading.value = true;
+        try {
+          var res = await apiPost("records/jobs", {
+            status: tasklogStatus.value || "",
+            kind: tasklogKind.value || "",
+            char_id: String(tasklogChar.value || "").trim(),
+            limit: tasklogSize,
+            offset: (tasklogPage.value - 1) * tasklogSize
+          });
+          tasklogRows.value = (res && res.items) || [];
+          tasklogTotal.value = (res && res.total) || 0;
+        } catch (e) { /* 已提示 */ } finally {
+          tasklogLoading.value = false;
+        }
+      }
+      function setTasklogPage(p) { tasklogPage.value = p; loadTasklog(); }
+      function resetTasklogFilters() {
+        tasklogStatus.value = null;
+        tasklogKind.value = null;
+        tasklogChar.value = "";
+        tasklogPage.value = 1;
+        loadTasklog();
+      }
+      function openTasklogDetail(j) {
+        tasklogDetail.value = j || null;
+        tasklogDetailOpen.value = true;
+      }
 
       // ---- 数据统计 ----
       var statsDays = Vue.ref(30);
@@ -12492,6 +12623,7 @@
         // 分群绑定/配置切回去一直是首屏旧快照。补齐后即使某个写操作漏刷，
         // 切一次页签也能看到最新数据。
         if (m === "records") { loadFilterOpts(); loadRecords(); loadRecEvents(); loadRecJobs(); }
+        else if (m === "tasklog") { loadTasklog(); }
         else if (m === "stats") { loadStats(); }
         else if (m === "users") { loadUsers(); }
         else if (m === "debug") {
@@ -13221,7 +13353,7 @@
           if (o.config) { await loadConfig(); }
           if (o.full) {
             await Promise.all([
-              loadStats(), loadRecords(), loadRecEvents(), loadRecJobs(),
+              loadStats(), loadRecords(), loadRecEvents(), loadRecJobs(), loadTasklog(),
               loadUsers(), loadDebugHistory(), loadFilterOpts(), loadWorkflows(true)
             ]);
           }
@@ -13454,6 +13586,13 @@
         recJobPage: recJobPage, recJobSize: recJobSize, setRecJobPage: setRecJobPage,
         recJobs: recJobs, recJobsTotal: recJobsTotal, recJobsLoading: recJobsLoading,
         recJobStatus: recJobStatus, jobStatusOpts: jobStatusOpts, loadRecJobs: loadRecJobs,
+        tasklogRows: tasklogRows, tasklogTotal: tasklogTotal,
+        tasklogPage: tasklogPage, tasklogSize: tasklogSize,
+        tasklogLoading: tasklogLoading, tasklogStatus: tasklogStatus,
+        tasklogKind: tasklogKind, tasklogChar: tasklogChar,
+        tasklogDetailOpen: tasklogDetailOpen, tasklogDetail: tasklogDetail,
+        loadTasklog: loadTasklog, setTasklogPage: setTasklogPage,
+        resetTasklogFilters: resetTasklogFilters, openTasklogDetail: openTasklogDetail,
         statsDays: statsDays, statsRangeOpts: statsRangeOpts, statsData: statsData,
         statsLoading: statsLoading, statCards: statCards, trendChart: trendChart,
         trendDurChart: trendDurChart, fmtDur: fmtDur,

@@ -387,6 +387,7 @@ class BatchRunner:
                 seq = plugin._store.alloc_portrait_seq(cid) if plugin._store else 0
                 item["seq"] = seq
                 seed_int = pool.portrait_seed_int(cid, date, seq, salt)
+                prompt_text, _dur = "", 0   # v0.87.3：异常分支也要有值可记
                 try:
                     # v0.39.1：画师模式（按次勾选）——LLM 整体创作，题材序列降级
                     # 为「题材灵感」；单张失败回落池子链路，批量不中断
@@ -450,6 +451,19 @@ class BatchRunner:
                     item["note"] = ""
                     logger.error("[moe_waifu] 批量补图异常 %s：%s", cid, e,
                                  exc_info=True)
+                # v0.87.3：批量每张都落库——此前失败只在内存 item.error，
+                # 进程重启 / 队列换批后一律找不到，正是用户说的「任务信息找不到」
+                if plugin._store and hasattr(plugin._store, "log_job"):
+                    st = str(item.get("status") or "")
+                    norm = ("error" if st == "failed" else
+                            "skipped_no_anima" if st == "skipped" else st)
+                    plugin._store.log_job(
+                        cid, date, "batch", norm or "error", "workshop",
+                        str(entry.get("strategy_type") or "base"), seed_int,
+                        str(item.get("error") or ""), int(_dur),
+                        str(item.get("file") or ""),
+                        kind="batch", prompt=str(prompt_text or ""),
+                        theme=str(item.get("theme_id") or ""))
             self.running = False
             logger.info("[moe_waifu] 批量补图结束：共 %d 张", self.total)
         except Exception:

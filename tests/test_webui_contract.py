@@ -34,6 +34,9 @@ recF recRows recTotal recPage recSize recLoading groupOpts charSelectOpts platfo
 rerollOpts eventKindOpts rangeQuickOpts loadRecords setRecPage setRecRange
 resetRecFilters openRecDetail gotoUser recDetailOpen recDetail recEvents recEventKind
 loadRecEvents recJobs recJobsTotal recJobsLoading recJobStatus jobStatusOpts loadRecJobs
+tasklogRows tasklogTotal tasklogPage tasklogSize tasklogLoading tasklogStatus tasklogKind
+tasklogChar tasklogDetailOpen tasklogDetail loadTasklog setTasklogPage
+resetTasklogFilters openTasklogDetail
 statsDays statsRangeOpts statsData statsLoading statCards trendChart hoursChart
 groupDonut donutColors statsMaxChar statsMaxDecision loadStats setStatsDays
 userQuery userOrder userOrderOpts userRows userTotal userPage userSize usersLoading
@@ -181,9 +184,9 @@ def main():
     ui_block = re.search(r"_UI_MENUS = \((.*?)\)", api, re.S)
     check("后端存在 _UI_MENUS", ui_block is not None)
     back_keys = re.findall(r'"(\w+)"', ui_block.group(1)) if ui_block else []
-    # v0.56.0：新增「全局图库」页签 → 13 → 14；v0.72.0：新增「衣柜」→ 15
+    # v0.56.0：新增「全局图库」→ 14；v0.72.0：「衣柜」→ 15；v0.87.3：「任务记录」→ 16
     check("页签前后一致（页签记忆不会写入被拒）",
-          front_keys == back_keys and len(front_keys) == 15
+          front_keys == back_keys and len(front_keys) == 16
           and front_keys[0] == "overview",
           f"front={front_keys} back={back_keys}")
     # v0.46.0：卡片调试页签（模拟抽卡直接出卡）
@@ -368,6 +371,15 @@ def main():
     check("总览/记录详情按事件附卡缩略（路径去重防覆盖张冠李戴）",
           "newer_paths" in api and api.count("card_thumb") >= 4
           and "card_thumb" in page and "openViewer(e.card_path" in page)
+
+    # v0.87.3：任务记录页——菜单 / 模板 / 查询 / 详情 / 懒刷新
+    check("任务记录页完整接线",
+          '"tasklog"' in api and 'key: "tasklog"' in page
+          and "menu === 'tasklog'" in page
+          and 'apiPost("records/jobs", {' in page
+          and 'kind: tasklogKind.value || ""' in page
+          and "openTasklogDetail(j)" in page
+          and 'else if (m === "tasklog") { loadTasklog(); }' in page)
 
     if FAILURES:
         print(f"test_webui_contract: {len(FAILURES)} FAILED")

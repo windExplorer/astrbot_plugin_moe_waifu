@@ -2044,8 +2044,10 @@ async def _run_job(plugin, job_id: str, entry: dict, kind: str,
     elif dims_override:
         dims_json = dims_override
     img_w, img_h = draw.image_size(src) if src else (0, 0)
+    # v0.87.3：提示词 / 主题 / job_id 落库——此前只在内存 job 里，重启即丢
     plugin._store.log_job(char_id, date, "try" if kind == "try" else "refill", status,
-                          "workshop", entry["strategy_type"], seed_int, error, duration, src or "")
+                          "workshop", entry["strategy_type"], seed_int, error, duration, src or "",
+                          kind=kind, job_id=job_id, prompt=prompt_text, theme=theme_rec)
     job.update({"status": status, "error": error, "duration_ms": duration,
                 "seed": seed_int, "src_path": src or "", "char_id": char_id,
                 "prompt": prompt_text[:500], "prompt_src": prompt_src, "theme": theme_rec,
@@ -4238,7 +4240,7 @@ async def h_config_set(plugin) -> dict:
 # v0.46.0：新增「卡片调试」页签（网页里模拟抽卡直接出卡；放在「调试工具」之后）
 # v0.56.0：新增「全局图库」页签（角色替换的画布管理）
 # v0.72.0：新增「衣柜」页签（角色试穿：衣服图管理 + 扩写补全 + 出图）
-_UI_MENUS = ("overview", "chars", "works", "try", "records", "stats",
+_UI_MENUS = ("overview", "chars", "works", "try", "records", "tasklog", "stats",
              "users", "debug", "carddbg", "bind", "presets", "global_refs",
              "wardrobe", "help", "config")
 
@@ -4722,19 +4724,22 @@ async def h_records_draws(plugin) -> dict:
 
 
 async def h_records_jobs(plugin) -> dict:
-    """生图审计分页（draw_jobs 表）。可按 char_id / status / mode 过滤。"""
+    """任务记录分页（draw_jobs 表）。可按 char_id / status / mode / kind / user_id 过滤。"""
     if not plugin._store:
         return err("插件未初始化完成")
     body = await _body()
     cid = str(body.get("char_id") or _q("char_id", "") or "").strip()
     status = str(body.get("status") or _q("status", "") or "").strip()
     mode = str(body.get("mode") or _q("mode", "") or "").strip()
+    # v0.87.3：任务记录页按任务类型 / 提交来源过滤
+    kind = str(body.get("kind") or _q("kind", "") or "").strip()
+    uid = str(body.get("user_id") or _q("user_id", "") or "").strip()
     try:
         limit = max(1, min(500, int(body.get("limit") or _q("limit", 100) or 100)))
         offset = max(0, int(body.get("offset") or _q("offset", 0) or 0))
     except (TypeError, ValueError):
         limit, offset = 100, 0
-    rows, total = plugin._store.list_jobs(limit, offset, cid, status, mode)
+    rows, total = plugin._store.list_jobs(limit, offset, cid, status, mode, uid, kind)
     return ok({"items": rows, "total": total, "limit": limit, "offset": offset})
 
 
@@ -7042,6 +7047,14 @@ async def _run_avatar_job(plugin, job_id: str, entry: dict, workflow: str,
     except Exception as exc:
         job.update({"status": "error", "error": str(exc)[:200],
                     "duration_ms": int((time.monotonic() - t0) * 1000)})
+    # v0.87.3：头像任务也进任务记录——此前失败只在内存 error，重启即丢
+    if plugin._store:
+        plugin._store.log_job(
+            str(entry.get("id") or ""), plugin._today(), "avatar",
+            str(job.get("status") or "error"), "workshop", "avatar", 0,
+            str(job.get("error") or ""), int(job.get("duration_ms") or 0),
+            str(job.get("avatar") or job.get("pending") or ""),
+            kind="avatar", job_id=job_id)
     plugin._jobs[job_id] = job
 
 

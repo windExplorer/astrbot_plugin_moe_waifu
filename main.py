@@ -1044,8 +1044,10 @@ class MoeWaifuPlugin(Star):
                     )
             finally:
                 self._gen_queue -= 1
+            # v0.87.3：提示词随任务落库，任务记录页能看到「提交了什么」
             self._store.log_job(char_id, date, "generated", status, uid,
-                                entry["strategy_type"], seed_int, err, dur, raw_src or "")
+                                entry["strategy_type"], seed_int, err, dur, raw_src or "",
+                                kind="generated", prompt=prompt_text)
             if raw_src is None:
                 await self._send_plain(event, self._draw_error_text(status, err))
                 return None

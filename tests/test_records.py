@@ -488,6 +488,31 @@ def test_soft_delete(tmp: Path):
     st.close()
 
 
+def test_tasklog_fields(tmp: Path):
+    """v0.87.3：任务记录要能回溯类型 / 提示词 / 主题 / 完整失败原因。"""
+    st, _ = fresh(tmp)
+    long_err = "萌绘侧生成失败：" + "细节" * 200
+    st.log_job("c1", TODAY, "try", "error", "workshop", "base", 42,
+               long_err, 3000, "", kind="try", job_id="try:c1:123",
+               prompt="1girl, pink hair", theme="fx_01")
+    st.log_job("c2", TODAY, "batch", "error", "workshop", "base", 43,
+               "萌绘未就绪", 0, "", kind="batch", prompt="")
+    rows, total = st.list_jobs(limit=10)
+    check("任务记录总数与 id 倒序", total == 2 and rows[0]["char_id"] == "c2", str(total))
+    check("类型 / job_id / 提示词 / 主题落库",
+          rows[0]["kind"] == "batch" and rows[1]["kind"] == "try"
+          and rows[1]["job_id"] == "try:c1:123"
+          and rows[1]["prompt"] == "1girl, pink hair"
+          and rows[1]["theme"] == "fx_01", str(rows[1]))
+    check("失败原因不再截到 300 字", len(rows[1]["error"]) > 300)
+    filtered, n = st.list_jobs(limit=10, kind="try")
+    check("任务记录按类型过滤", n == 1 and filtered[0]["char_id"] == "c1", str(n))
+    mig = getattr(store, "_MIGRATIONS", {})
+    check("老库迁移补齐 draw_jobs 四列",
+          {"kind", "job_id", "prompt", "theme"} <= set(mig.get("draw_jobs", {})),
+          str(mig.get("draw_jobs")))
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
@@ -505,6 +530,7 @@ def main():
                      ("trash_files", test_trash_files),
                      ("ref_meta", test_ref_meta_and_dims),
                      ("soft_delete", test_soft_delete),
+                     ("tasklog", test_tasklog_fields),
                      ("cores", test_cores)):
         with tempfile.TemporaryDirectory() as td:
             print(f"--- {name} ---")

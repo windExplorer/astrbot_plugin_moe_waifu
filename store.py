@@ -142,6 +142,11 @@ CREATE TABLE IF NOT EXISTS draw_jobs (
   error       TEXT,
   duration_ms INTEGER,
   image_path  TEXT,
+  -- v0.87.3：任务溯源补齐——这些此前只在内存 job 里，重启 / 40 条上限后全丢
+  kind        TEXT NOT NULL DEFAULT '',   -- generated / try / refill / avatar / batch
+  job_id      TEXT NOT NULL DEFAULT '',   -- 工坊任务 id（聊天抽卡为空）
+  prompt      TEXT NOT NULL DEFAULT '',   -- 实际提交的提示词（前 2000 字）
+  theme       TEXT NOT NULL DEFAULT '',   -- 主题 id（fx_xx / tpl_ / scene_ …）
   created_at  TEXT NOT NULL
 );
 -- v0.9.0：抽签流水。draws 覆盖更新会抹掉「换老婆前是谁」，这里只追加。
@@ -293,6 +298,14 @@ _MIGRATIONS = {
     },
     "draw_events": {
         "decision_note": "TEXT NOT NULL DEFAULT ''",
+    },
+    # v0.87.3：任务记录页要回溯「提交了什么 / 为什么失败」——老库就地补
+    # 类型 / 前端 job_id / 提示词 / 主题四列（内存 job 重启即丢，必须落库）。
+    "draw_jobs": {
+        "kind": "TEXT NOT NULL DEFAULT ''",
+        "job_id": "TEXT NOT NULL DEFAULT ''",
+        "prompt": "TEXT NOT NULL DEFAULT ''",
+        "theme": "TEXT NOT NULL DEFAULT ''",
     },
     # v0.33.2：参考图的生成耗时（毫秒，试画转入 / 立绘转入时随 meta 记录；
     # 手动上传的图没有 meta 行 = 不显示）
@@ -1522,14 +1535,20 @@ class Store:
 
     def log_job(self, char_id: str, date: str, mode: str, status: str,
                 user_id: str = "", strategy: str = "", seed: int = None,
-                error: str = "", duration_ms: int = 0, image_path: str = "") -> None:
+                error: str = "", duration_ms: int = 0, image_path: str = "",
+                kind: str = "", job_id: str = "", prompt: str = "",
+                theme: str = "") -> None:
+        """写一条生成/抽签任务审计。v0.87.3 起可带 kind/job_id/prompt/theme——
+        这些原本只在内存 job 里（重启即丢），任务记录页要靠它们回溯。
+        """
         self._conn.execute(
             "INSERT INTO draw_jobs (char_id, user_id, date, mode, status, strategy,"
-            " seed, error, duration_ms, image_path, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            " seed, error, duration_ms, image_path, created_at, kind, job_id, prompt, theme)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (char_id, user_id, date, mode, status, strategy,
-             None if seed is None else int(seed), error[:300], int(duration_ms),
-             image_path[:500], _now()),
+             None if seed is None else int(seed), error[:1000], int(duration_ms),
+             image_path[:500], _now(), str(kind or ""), str(job_id or "")[:80],
+             str(prompt or "")[:2000], str(theme or "")[:120]),
         )
         self._conn.commit()
 
@@ -1594,8 +1613,8 @@ class Store:
 
     def list_jobs(self, limit: int = 200, offset: int = 0,
                   char_id: str = "", status: str = "", mode: str = "",
-                  user_id: str = "") -> tuple[list, int]:
-        """生图审计分页（created_at 倒序）。mode/status 为空串 = 不过滤。"""
+                  user_id: str = "", kind: str = "") -> tuple[list, int]:
+        """任务记录分页（id 倒序）。各过滤项为空串 = 不过滤。"""
         conds, args = [], []
         if char_id:
             conds.append("char_id=?")
@@ -1609,6 +1628,9 @@ class Store:
         if user_id:
             conds.append("user_id=?")
             args.append(user_id)
+        if kind:
+            conds.append("kind=?")
+            args.append(kind)
         where = (" WHERE " + " AND ".join(conds)) if conds else ""
         total = int(self._conn.execute(
             f"SELECT COUNT(*) AS n FROM draw_jobs{where}", args).fetchone()["n"])
